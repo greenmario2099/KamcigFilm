@@ -1,0 +1,22 @@
+Can the noise figures in the phone's RAW files be trusted? No. Measured on 29 December 2026 (tests/evidence_noise_*.py). Noise variance = S x light + O.
+
+Galaxy S23 Ultra                       file says                     measured from the photo
+  main lens, ISO 800, 30 s, even area   S 3.41e-4   O 0               S 1.75e-4   O 1.5e-6
+  front lens, ISO 1812, ceiling         S 4.65e-3   O 0               S 1.5e-3    O 1.4e-5
+The main lens' tag follows S = 2.09e-7 x ISO + 1.74e-4 in all logged frames from ISO 800 to 15429. Real noise has no such constant: at ISO 50 the tag is
+17 times too high. Neighbouring pixels are independent (correlation below 0.006), so the measurement itself is sound.
+
+What wrong figures cost, real photos with known noise added (picture quality in dB, average of three photos, filter as it was):
+  ISO 50:  told the tag's numbers 38.75   told the truth 39.43       ISO 200: 38.55 / 39.22       (no filter at all: 39.42 / 39.13)
+
+Measuring from the photo alone: right within 15 % on the even photo and at ISO 3200, but up to 4.6 times too high in detailed low-ISO photos, where even the
+calmest places hold texture. It can only be too high, so it serves as an upper limit.
+Chosen (film_noise in host/film.h): the file's numbers, corrected by what we measured for the phone, never more than the photo shows. Costs about 1 ms on the PC.
+
+Strength of the filter with the right numbers, whole RAW chain, average of three photos: overall dB / colour dB / coarse colour blotches in %
+  factor        1                   0.7                 0.5                 0.35                0.2
+  ISO   50   39.49/42.91/3.48   39.49/42.90/3.50   39.49/42.90/3.51   39.49/42.89/3.52   39.49/42.88/3.53
+  ISO  200   39.26/42.91/3.59   39.28/42.86/3.62   39.28/42.82/3.66   39.27/42.79/3.69   39.25/42.75/3.73
+  ISO  800   38.31/42.87/4.02   38.48/42.77/4.11   38.55/42.66/4.22   38.54/42.52/4.36   38.42/42.32/4.56
+  ISO 3200   35.87/42.42/6.21   36.23/42.30/6.24   36.43/42.08/6.45   36.43/41.74/6.89   35.98/41.02/7.86
+Chosen: 0.6. Film grain hides the brightness noise that is left, but not colour blotches.

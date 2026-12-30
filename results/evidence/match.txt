@@ -1,0 +1,15 @@
+Which film explains AaronFilm's colours? Difference left once its grain is averaged away: groups of alike colours / 64x64 pixel areas (1 = just visible).
+all four photos        pixel4a 0.98 / 1.42  galaxys10 1.79 / 1.62  chart 1.85 / 1.38  pixel6pro 1.26 / 1.17
+left out pixel6pro  pixel4a 1.09 / 1.40  galaxys10 1.82 / 1.66  chart 1.85 / 1.41  pixel6pro 2.39 / 2.10 (left out)
+left out pixel4a    pixel4a 3.41 / 3.33 (left out)  galaxys10 1.35 / 1.54  chart 1.69 / 1.44  pixel6pro 0.85 / 1.30
+left out galaxys10  pixel4a 0.74 / 1.44  galaxys10 2.83 / 2.56 (left out)  chart 1.65 / 1.25  pixel6pro 1.30 / 1.12
+left out chart      pixel4a 0.93 / 1.30  galaxys10 1.47 / 1.42  chart 2.22 / 1.61 (left out)  pixel6pro 0.94 / 1.01
+glow up to 90         pixel4a 0.98 / 1.42  galaxys10 1.79 / 1.62  chart 1.85 / 1.38  pixel6pro 1.26 / 1.17
+glow up to 45         pixel4a 1.00 / 1.58  galaxys10 1.98 / 1.81  chart 1.98 / 1.38  pixel6pro 1.26 / 1.21
+glow up to 400        pixel4a 0.95 / 1.38  galaxys10 1.72 / 1.55  chart 1.81 / 1.38  pixel6pro 1.23 / 1.15
+glow up to 170        pixel4a 1.01 / 1.41  galaxys10 1.65 / 1.53  chart 1.77 / 1.42  pixel6pro 1.27 / 1.16
+
+Tried on top of it and dropped, because photos left out of the fit got worse (average of the four left-out photos, 64x64 areas; plain film 2.28):
+  extra terms for strong colours, held loosely 2.78, medium 2.43, tightly 2.67
+  a free colour table: forest 1.60-2.64 when left out, against 1.39 without the table
+  a curve per layer before the mix: forest 1.49 against 1.39, valley (left out) 1.93 against 1.71

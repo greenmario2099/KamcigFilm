@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only in the test version: a program that tries out shutter times through the app's own camera code. Started over USB, see tests/shutter.py. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity android:name=".Trial" android:exported="true" android:screenOrientation="portrait" android:theme="@android:style/Theme.Material.NoActionBar" />
+    </application>
+</manifest>

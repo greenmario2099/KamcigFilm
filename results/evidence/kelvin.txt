@@ -1,0 +1,2 @@
+[light colour] error of the fast formula against integrating the blackbody spectrum (CIE xy)
+  2000 K: 0.0036  2856 K: 0.0012  3200 K: 0.0010  4000 K: 0.0070 (daylight formula; differs from a blackbody on purpose)  5000 K: 0.0069 (daylight formula; differs from a blackbody on purpose)  6500 K: 0.0055 (daylight formula; differs from a blackbody on purpose)

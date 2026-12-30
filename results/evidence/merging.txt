@@ -1,0 +1,115 @@
+WHY MERGING WORKS THE WAY IT DOES (engine/host/merge.h), 29 December 2026. Repeat with: python engine/tests/evidence_align.py
+(Repeated for 0.6 with the noise measured on the S23 Ultra; the read noise assumed before was twice as high. Every choice stayed the same.)
+
+Merging 8 frames at ISO 1600. off: error of place in pixels, middle of 7 frames. lost: frames placed wrongly by more than 2 pixels.
+Then the noise left (one frame = 1, ideal 0.35): in even parts / in detail / at strong edges / where somebody walks.
+
+[church] hand shakes 6 px and rolls 0.05 degrees from frame to frame
+  as built                                 off  0.10  lost 0   0.34 / 0.47 / 0.82 / 0.76
+  no smoothing before comparing            off  0.22  lost 0   0.35 / 0.47 / 0.85 / 0.76
+  only the search                          off  0.11  lost 0   0.34 / 0.47 / 0.82 / 0.76
+  only the last position                   off  0.10  lost 0   0.34 / 0.47 / 0.82 / 0.76
+  three angles, no lens shift              off  0.11  lost 0   0.34 / 0.47 / 0.82 / 0.76
+  no local shifts                          off  0.35  lost 0   0.35 / 0.50 / 0.90 / 0.77
+  local shifts held 4x weaker              off  0.11  lost 0   0.34 / 0.47 / 0.82 / 0.76
+  local shifts held 4x stronger            off  0.10  lost 0   0.34 / 0.47 / 0.82 / 0.76
+  reading: mean of two neighbours          off  0.10  lost 0   0.33 / 0.52 / 1.05 / 0.78
+  reading: nearest pixel                   off  0.10  lost 0   0.40 / 0.55 / 1.13 / 0.82
+  error of place 4x smaller                off  0.10  lost 0   0.34 / 0.47 / 0.78 / 0.77
+  error of place 4x larger                 off  0.10  lost 0   0.34 / 0.47 / 0.85 / 0.73
+  edges count 4x more                      off  0.10  lost 0   0.34 / 0.47 / 0.86 / 0.76
+  edges count 4x less                      off  0.10  lost 0   0.35 / 0.47 / 0.76 / 0.76
+  nothing is left out                      off  0.10  lost 0   0.34 / 0.48 / 1.00 / 3.48
+  no filling in where frames are missing   off  0.10  lost 0   0.35 / 0.47 / 0.81 / 0.81
+
+[galaxys10] hand shakes 6 px and rolls 0.05 degrees from frame to frame
+  as built                                 off  0.11  lost 0   0.33 / 0.39 / 0.62 / 0.73
+  no smoothing before comparing            off  0.14  lost 0   0.34 / 0.39 / 0.63 / 0.73
+  only the search                          off  0.12  lost 0   0.33 / 0.39 / 0.62 / 0.73
+  only the last position                   off  0.11  lost 0   0.33 / 0.39 / 0.62 / 0.73
+  three angles, no lens shift              off  0.11  lost 0   0.33 / 0.39 / 0.62 / 0.73
+  no local shifts                          off  0.39  lost 0   0.34 / 0.41 / 0.69 / 0.74
+  local shifts held 4x weaker              off  0.12  lost 0   0.33 / 0.39 / 0.62 / 0.73
+  local shifts held 4x stronger            off  0.11  lost 0   0.33 / 0.39 / 0.62 / 0.73
+  reading: mean of two neighbours          off  0.11  lost 0   0.30 / 0.39 / 0.69 / 0.74
+  reading: nearest pixel                   off  0.11  lost 0   0.39 / 0.45 / 0.81 / 0.78
+  error of place 4x smaller                off  0.11  lost 0   0.33 / 0.40 / 0.64 / 0.75
+  error of place 4x larger                 off  0.11  lost 0   0.33 / 0.39 / 0.62 / 0.70
+  edges count 4x more                      off  0.11  lost 0   0.33 / 0.39 / 0.62 / 0.73
+  edges count 4x less                      off  0.11  lost 0   0.34 / 0.41 / 0.72 / 0.74
+  nothing is left out                      off  0.11  lost 0   0.33 / 0.38 / 0.79 / 4.45
+  no filling in where frames are missing   off  0.11  lost 0   0.35 / 0.41 / 0.61 / 0.83
+
+[church] hand shakes 25 px and rolls 0.8 degrees from frame to frame
+  as built                                 off  0.17  lost 0   0.35 / 0.49 / 0.87 / 0.75
+  no smoothing before comparing            off  0.23  lost 0   0.36 / 0.49 / 0.88 / 0.75
+  only the search                          off  0.17  lost 0   0.35 / 0.49 / 0.87 / 0.75
+  only the last position                   off  0.17  lost 3   0.43 / 0.53 / 0.83 / 0.74
+  three angles, no lens shift              off  0.17  lost 0   0.35 / 0.49 / 0.87 / 0.75
+  no local shifts                          off  0.41  lost 0   0.36 / 0.51 / 0.92 / 0.77
+  local shifts held 4x weaker              off  0.17  lost 0   0.35 / 0.49 / 0.87 / 0.75
+  local shifts held 4x stronger            off  0.17  lost 0   0.35 / 0.49 / 0.87 / 0.75
+  reading: mean of two neighbours          off  0.17  lost 0   0.34 / 0.55 / 1.11 / 0.77
+  reading: nearest pixel                   off  0.17  lost 0   0.41 / 0.56 / 1.10 / 0.81
+  error of place 4x smaller                off  0.17  lost 0   0.36 / 0.49 / 0.82 / 0.77
+  error of place 4x larger                 off  0.17  lost 0   0.35 / 0.49 / 0.91 / 0.72
+  edges count 4x more                      off  0.17  lost 0   0.35 / 0.49 / 0.92 / 0.75
+  edges count 4x less                      off  0.17  lost 0   0.36 / 0.49 / 0.80 / 0.75
+  nothing is left out                      off  0.17  lost 0   0.35 / 0.50 / 1.06 / 3.55
+  no filling in where frames are missing   off  0.17  lost 0   0.36 / 0.49 / 0.86 / 0.80
+
+[windows] hand shakes 5 px and rolls 0.05 degrees from frame to frame
+  as built                                 off  0.25  lost 0   0.55 / 0.61 / 1.52 / 0.70
+  no smoothing before comparing            off 47.61  lost 6   0.61 / 0.70 / 1.87 / 0.81
+  only the search                          off 188.43  lost 6   0.83 / 0.88 / 1.22 / 0.86
+  only the last position                   off  0.25  lost 0   0.55 / 0.61 / 1.52 / 0.70
+  three angles, no lens shift              off  0.25  lost 0   0.55 / 0.61 / 1.51 / 0.70
+  no local shifts                          off  0.46  lost 0   0.56 / 0.63 / 1.81 / 0.75
+  local shifts held 4x weaker              off  0.25  lost 0   0.55 / 0.61 / 1.52 / 0.70
+  local shifts held 4x stronger            off  0.25  lost 0   0.55 / 0.61 / 1.52 / 0.70
+  reading: mean of two neighbours          off  0.25  lost 0   0.53 / 0.59 / 1.95 / 0.71
+  reading: nearest pixel                   off  0.25  lost 0   0.55 / 0.60 / 1.75 / 0.73
+  error of place 4x smaller                off  0.25  lost 0   0.59 / 0.68 / 1.34 / 0.72
+  error of place 4x larger                 off  0.25  lost 0   0.54 / 0.61 / 1.52 / 0.69
+  edges count 4x more                      off  0.25  lost 0   0.42 / 0.48 / 2.03 / 0.66
+  edges count 4x less                      off  0.25  lost 0   0.77 / 0.82 / 1.09 / 0.79
+  nothing is left out                      off  0.25  lost 0   0.39 / 0.46 / 2.39 / 8.62
+  no filling in where frames are missing   off  0.25  lost 0   0.55 / 0.62 / 1.52 / 0.81
+
+[church] hand shakes 12 px and rolls 0.05 degrees from frame to frame, the stabiliser holds the middle still
+  as built                                 off  0.12  lost 0   0.34 / 0.47 / 0.83 / 0.78
+  no smoothing before comparing            off  0.21  lost 0   0.35 / 0.47 / 0.85 / 0.78
+  only the search                          off  0.12  lost 0   0.34 / 0.47 / 0.83 / 0.78
+  only the last position                   off  0.12  lost 0   0.34 / 0.47 / 0.83 / 0.78
+  three angles, no lens shift              off  0.13  lost 0   0.36 / 0.50 / 0.86 / 0.78
+  no local shifts                          off  0.32  lost 0   0.35 / 0.52 / 0.96 / 0.80
+  local shifts held 4x weaker              off  0.12  lost 0   0.34 / 0.47 / 0.83 / 0.78
+  local shifts held 4x stronger            off  0.11  lost 0   0.34 / 0.47 / 0.83 / 0.78
+  reading: mean of two neighbours          off  0.12  lost 0   0.32 / 0.52 / 1.07 / 0.79
+  reading: nearest pixel                   off  0.12  lost 0   0.39 / 0.54 / 1.14 / 0.85
+  error of place 4x smaller                off  0.12  lost 0   0.34 / 0.47 / 0.80 / 0.80
+  error of place 4x larger                 off  0.12  lost 0   0.34 / 0.47 / 0.85 / 0.74
+  edges count 4x more                      off  0.12  lost 0   0.34 / 0.47 / 0.88 / 0.78
+  edges count 4x less                      off  0.12  lost 0   0.35 / 0.47 / 0.77 / 0.78
+  nothing is left out                      off  0.12  lost 0   0.34 / 0.48 / 0.99 / 3.43
+  no filling in where frames are missing   off  0.12  lost 0   0.35 / 0.47 / 0.82 / 0.83
+
+[galaxys10] hand shakes 18 px and rolls 0.05 degrees from frame to frame, the stabiliser holds the middle still
+  as built                                 off  0.66  lost 0   0.35 / 0.46 / 0.80 / 0.72
+  no smoothing before comparing            off  0.60  lost 0   0.36 / 0.46 / 0.80 / 0.72
+  only the search                          off  0.66  lost 0   0.35 / 0.46 / 0.82 / 0.72
+  only the last position                   off  0.66  lost 0   0.35 / 0.46 / 0.80 / 0.72
+  three angles, no lens shift              off  4.59  lost 4   0.40 / 0.51 / 0.81 / 0.72
+  no local shifts                          off  2.13  lost 4   0.39 / 0.52 / 0.90 / 0.78
+  local shifts held 4x weaker              off  0.65  lost 0   0.35 / 0.46 / 0.80 / 0.72
+  local shifts held 4x stronger            off  0.69  lost 0   0.35 / 0.46 / 0.81 / 0.72
+  reading: mean of two neighbours          off  0.66  lost 0   0.32 / 0.45 / 0.85 / 0.73
+  reading: nearest pixel                   off  0.66  lost 0   0.40 / 0.51 / 0.92 / 0.77
+  error of place 4x smaller                off  0.66  lost 0   0.35 / 0.46 / 0.74 / 0.74
+  error of place 4x larger                 off  0.66  lost 0   0.35 / 0.47 / 0.93 / 0.69
+  edges count 4x more                      off  0.66  lost 0   0.35 / 0.45 / 0.97 / 0.72
+  edges count 4x less                      off  0.66  lost 0   0.36 / 0.47 / 0.79 / 0.73
+  nothing is left out                      off  0.66  lost 0   0.36 / 0.54 / 2.43 / 4.41
+  no filling in where frames are missing   off  0.66  lost 0   0.37 / 0.47 / 0.79 / 0.82
+
+Tried and dropped, church, ISO 1600: reading both frames symmetrically (off 0.53 instead of 0.10), extra weight for edges (no change), other limits for smoothing (0.121 to 0.136).

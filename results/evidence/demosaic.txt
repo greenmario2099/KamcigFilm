@@ -1,0 +1,10 @@
+photo      noise      method: overall dB / colour-only dB (higher is better)
+galaxys10  clean     bilinear 36.95/39.85  malvar 37.97/40.54  hamilton 38.16/40.83  rcd_simple 38.25/40.87  rcd 38.34/40.99
+galaxys10  ISO 400   bilinear 35.83/38.44  malvar 35.92/39.45  hamilton 35.99/39.64  rcd_simple 36.25/39.53  rcd 36.38/39.80
+galaxys10  ISO 1600  bilinear 33.46/35.69  malvar 32.48/37.10  hamilton 32.44/37.15  rcd_simple 32.86/36.85  rcd 33.02/37.33
+pixel6pro  clean     bilinear 36.65/40.06  malvar 40.07/42.47  hamilton 41.02/43.93  rcd_simple 40.80/43.75  rcd 41.52/44.74
+pixel6pro  ISO 400   bilinear 35.57/38.55  malvar 36.95/40.76  hamilton 37.29/41.66  rcd_simple 37.50/41.31  rcd 37.90/42.15
+pixel6pro  ISO 1600  bilinear 33.21/35.61  malvar 32.62/37.52  hamilton 32.66/37.92  rcd_simple 33.09/37.45  rcd 33.35/38.22
+pixel4a    clean     bilinear 32.01/35.20  malvar 34.86/37.45  hamilton 37.88/40.60  rcd_simple 37.95/40.57  rcd 38.75/41.54
+pixel4a    ISO 400   bilinear 31.59/34.63  malvar 33.57/36.77  hamilton 35.57/39.33  rcd_simple 35.84/39.13  rcd 36.36/40.00
+pixel4a    ISO 1600  bilinear 30.32/33.00  malvar 30.74/34.93  hamilton 31.63/36.42  rcd_simple 32.09/36.05  rcd 32.40/36.83

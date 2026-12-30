@@ -1,0 +1,42 @@
+Filters in front of the lens, 29 December 2026. PC only, the phone is still to come.
+
+1. Does the formula explain a real filter? Sky colours of one scene in Posy's video "Strange Filters", without (4:57) and with a CD case (5:08) in front of
+   the lens. Only these numbers were kept (engine/tests/filter_video.json), no pictures. python engine/tests/evidence_filter.py
+105 places in the sky
+formula, delay changes smoothly                            typical miss   4.9 of 255 steps, nine tenths below  13.5, worst  22.7
+formula, delay free at every place                         typical miss   3.0 of 255 steps, nine tenths below   7.1, worst  22.7
+plastic delays blue 5 % more than red                      typical miss   5.4 of 255 steps, nine tenths below  13.9, worst  25.9
+plastic delays blue 15 % more than red                     typical miss   5.6 of 255 steps, nine tenths below  13.1, worst  29.6
+no rainbow, only brighter or darker                        typical miss  28.7 of 255 steps, nine tenths below  49.2, worst  57.5
+delay in nm from left to right, 6% down the picture: 1060 1090 1100 1110 1130 1140 1140 1150 1150 1160 1160 1160 1160 1160 1150 1150 1150 1140 1120 1120 1110
+delay in nm from left to right, 17% down the picture: 1030 1050 1080 1120 1130 1140 1140 1150 1150 1160 1160 1170 1170 1170 1170 1160 1160 1150 1150 1130 1110
+delay in nm from left to right, 58% down the picture: 550 600 680 680 700 720 800 820 850 930 940 960 990 1050 1060 1050 1030 1120 1130 1140 1150 1160 1250 1270 1280 1280 1280 1280 1280 1280 1280 1280
+delay in nm from left to right, 67% down the picture: 560 650 680 690 720 750 810 840 860 930 950 980 1050 1050 1050 1030 1120 1130 1140 1150 1160 1250 1270 1280 1290 1290 1290 1290 1280 1280 1280
+   So: one delay per place is enough; letting the plastic delay blue more than red does not help and was left out. The largest misses sit where yellow turns
+   to pink; there the video camera's own colour processing shows.
+
+2. Graphics chip against exact sums over the whole spectrum (5 nm steps), random colours and maps. Difference in stops, 99.9 % of all values, and what that is
+   in the finished picture at the steepest point of each film's print. python engine/tests/check_filter.py all
+Night 500T     0.15 steps   CD case 0.0018  screen protector 0.0008  sleeve 0.0013  polariser 0.0007  red/green 0.0007
+Inverse 500T   0.15 steps   CD case 0.0018  red/green 0.0007
+Mono 400       0.03 steps   CD case 0.0007  red/green 0.0007
+Redscale       0.07 steps   CD case 0.0009  red/green 0.0007
+Cinema 500T    0.15 steps   CD case 0.0018  red/green 0.0007
+Daylight 250D  0.15 steps   CD case 0.0017  red/green 0.0007
+Daylight 50D   0.17 steps   CD case 0.0021  red/green 0.0007
+Portra 160     0.14 steps   CD case 0.0011  red/green 0.0007
+Portra 400     0.15 steps   CD case 0.0013  red/green 0.0007
+Portra 800     0.17 steps   CD case 0.0016  red/green 0.0007
+Gold 200       0.15 steps   CD case 0.0013  red/green 0.0007
+Ektar 100      0.16 steps   CD case 0.0013  red/green 0.0007
+Fuji C200      0.29 steps   CD case 0.0016  red/green 0.0007
+Fuji Pro 400H  0.24 steps   CD case 0.0021  red/green 0.0007
+Twilight 640T  0.31 steps   CD case 0.0041  screen protector 0.0011  sleeve 0.0031  polariser 0.0007  red/green 0.0007
+largest difference (99.9 % of all values): 0.31 of 255 steps in the finished picture; the steepest prints change 182 (
+
+3. Table of the plastic: 768 entries for 0 to 4800 nm, largest error between entries 0.0010 of the polarised light (python engine/film/optics.py).
+
+4. Photos without a filter: the four comparison photos are byte for byte the same files as before the filters were added.
+
+On the Galaxy S23 Ultra, 29 December 2026 (engine/tests/check_phone.sh): five combinations of film, size and filter (CD case, red/green, polariser, screen protector) look
+the same as on the PC: areas of 8 pixels typically 0.15 to 0.20 of 255 steps apart, areas of 32 pixels at worst 0.43. The eight pictures without a filter: the same range.

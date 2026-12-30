@@ -1,0 +1,9 @@
+[RAW reader, threads] Pixel 4a, lossless-compressed, this PC: 1: 137 ms, 2: 72 ms, 4: 39 ms, 5: 32 ms, 8: 23 ms
+[light meter] exposure from every Nth 2x2 group against every group (stops)
+  galaxys10  every 8th pixel +0.002, every 16th pixel +0.008, every 32th pixel +0.000, every 64th pixel +0.012, every 128th pixel +0.016 | plain average rule would differ by -0.55
+  pixel4a    every 8th pixel -0.003, every 16th pixel -0.005, every 32th pixel -0.012, every 64th pixel -0.016, every 128th pixel -0.005 | plain average rule would differ by -1.40
+  pixel6pro  every 8th pixel +0.000, every 16th pixel +0.000, every 32th pixel -0.005, every 64th pixel +0.006, every 128th pixel +0.061 | plain average rule would differ by -0.77
+[faulty calibration tags] how far the photo's own white point lies from every plausible light (0 = fits)
+  galaxys10  using the tags 0.077, ignoring them 0.065 -> kept
+  pixel4a    using the tags 0.077, ignoring them 0.075 -> kept
+  pixel6pro  using the tags 0.926, ignoring them 0.088 -> ignored

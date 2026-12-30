@@ -1,0 +1,8 @@
+#version 460
+// Memory-type experiment: read one 100 MB half-float image and write another.
+#extension GL_EXT_shader_16bit_storage : require
+layout(local_size_x = 64) in;
+layout(set = 0, binding = 0, std430) readonly buffer A { uvec2 a[]; };
+layout(set = 0, binding = 1, std430) writeonly buffer B { uvec2 b[]; };
+layout(push_constant) uniform P { int n; } pc;
+void main() { uint i = gl_GlobalInvocationID.y * 8192u + gl_GlobalInvocationID.x; if (i < pc.n) b[i] = a[i] ^ uvec2(1u, 2u); }

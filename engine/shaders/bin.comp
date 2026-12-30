@@ -1,0 +1,42 @@
+#version 460
+// Quick replacement for steps 1 to 5, for the viewfinder and thumbnails: averages 4x4 or 8x8 sensor pixels into one.
+// It also notes what the camera aids need: which colours are burnt out, and how much finer detail there is than noise could explain.
+// Each group holds all colours of the sensor mosaic, so nothing has to be guessed, and averaging takes care of the noise.
+#extension GL_GOOGLE_include_directive : enable
+#include "common.glsl"
+#include "params.glsl"
+#define TINT_AT 5
+#include "repair.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 1, std430) readonly buffer Raw { uint raw[]; };
+layout(set = 0, binding = 2, std430) writeonly buffer Out { f16vec4 light[]; };
+layout(set = 0, binding = 3) uniform sampler2D shading;
+layout(set = 0, binding = 4, std430) writeonly buffer Aid { uint aid[]; };       // bits 0-15: detail over noise times 256; bits 16-18: red, green, blue burnt out
+shared vec4 around[100];                                                         // means of the 8 x 8 pixels of this group and of those around it
+void main() {
+    ivec2 g = ivec2(gl_GlobalInvocationID.xy); bool cut = (source.w & 2) != 0, noisy = (source.w & 4) != 0;      // a sensor that cuts off everything below black, see raw.comp; high ISO
+    if (cut || noisy) for (int i = int(gl_LocalInvocationIndex); i < 100; i += 64) {
+        ivec2 c = clamp(ivec2(gl_WorkGroupID.xy) * 8 - 1 + ivec2(i % 10, i / 10), ivec2(0), size.xy - 1); vec4 a = vec4(0);
+        for (int y = 0; y < source.z; ++y) for (int x = 0; x < source.z; ++x) { uint k = uint((c.y * source.z + y) * source.x + c.x * source.z + x), w = raw[k >> 1]; a[(y & 1) * 2 + (x & 1)] += float((k & 1u) == 1u ? w >> 16 : w & 0xffffu); }
+        around[i] = a / float(source.z * source.z / 4);
+    }
+    barrier(); if (any(greaterThanEqual(g, size.xy))) return;
+    int N = source.z; vec4 v = vec4(0), v2 = vec4(0), most = vec4(0);
+    for (int y = 0; y < N; ++y) for (int x = 0; x < N; ++x) {
+        uint i = uint((g.y * N + y) * source.x + g.x * N + x), w = raw[i >> 1]; float s = float((i & 1u) == 1u ? w >> 16 : w & 0xffffu); int k = (y & 1) * 2 + (x & 1); v[k] += s; v2[k] += s * s; most[k] = max(most[k], s);
+    }
+    vec4 gain = textureLod(shading, (vec2(g) + 0.5) * float(N) / vec2(source.xy) * gainMap.zw + gainMap.xy, 0.0);
+    float cnt = float(N * N) / 4.0; vec4 mean = v / cnt, spread = max(v2 / cnt - mean * mean, vec4(0)) * scale * scale, lin0 = (mean - black) * scale, noise = noiseS * max(lin0, vec4(0)) + noiseO + 1e-9, lost = step(vec4(0.985), (most - black) * scale / clipAt);
+    float detail = 0.0; uint bits = 0u; for (int i = 0; i < 4; ++i) { int q = size.z >> (2 * i) & 3; if (q == 1) detail += 0.5 * spread[i] / noise[i]; if (lost[i] > 0.5) bits |= 1u << (16 + q); }
+    aid[g.y * size.x + g.x] = uint(min(detail * 256.0, 65535.0)) | bits;
+    vec4 all = vec4(0); if (cut || noisy) { ivec2 l = ivec2(gl_LocalInvocationID.xy) + 1; for (int y = -1; y <= 1; ++y) for (int x = -1; x <= 1; ++x) all += around[(l.y + y) * 10 + l.x + x]; all = (all / 9.0 - black) * scale; if (cut) { vec4 off = cutOff(max(all, vec4(0)), noiseS, noiseO, 0.0); mean -= off / scale; all -= off; } all += missed; }
+    mean += missed / scale;
+    v = (mean - black) * scale * gain; vec4 lim = clipAt * gain, r = v / lim; v = repair(v, gain, (vec2(g) + 0.5) * float(N));
+    vec3 c = vec3(0), n = vec3(0); for (int i = 0; i < 4; ++i) { int q = size.z >> (2 * i) & 3; c[q] += v[i]; n[q] += 1.0; }
+    c /= n;
+    if (noisy) {      // colour that differs from the neighbours' by no more than noise becomes theirs, or a dark viewfinder is full of coloured snow. Brightness stays
+        vec3 a = vec3(0), e = vec3(0); vec4 one = (noiseS * max(lin0, vec4(0)) + noiseO) * gain * gain / cnt; for (int i = 0; i < 4; ++i) { int q = size.z >> (2 * i) & 3; a[q] += all[i] * gain[i] / n[q]; e[q] += one[i] / (n[q] * n[q]); }
+        vec2 own = c.xz - c.y, near = a.xz - a.y, d = own - near; c.xz = c.y + mix(own, near, exp(-d * d / (6.0 * (e.xz + e.y) + 1e-12))) * lit(a.y, e.y * cnt);
+    }
+    light[g.y * size.x + g.x] = f16vec4(c, ending(min(min(r.x, r.y), min(r.z, r.w))));
+}

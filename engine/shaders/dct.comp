@@ -1,0 +1,27 @@
+#version 460
+// Step 10: the arithmetic half of JPEG: colour transform, 8x8 cosine transform and rounding, at full colour resolution.
+#extension GL_GOOGLE_include_directive : enable
+#include "common.glsl"
+#include "params.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 1, std430) readonly buffer In { uint px[]; };
+layout(set = 0, binding = 2, std430) readonly buffer Q { float step_[]; };       // 1 / quantiser, luma then chroma, natural order
+layout(set = 0, binding = 3, std430) writeonly buffer Out { int16_t coef[]; };   // per block: 64 Y, 64 Cb, 64 Cr, zigzag order
+shared vec3 t[64];
+const float C[64] = float[](.353553391,.353553391,.353553391,.353553391,.353553391,.353553391,.353553391,.353553391, .490392640,.415734806,.277785117,.097545161,-.097545161,-.277785117,-.415734806,-.490392640,
+ .461939766,.191341716,-.191341716,-.461939766,-.461939766,-.191341716,.191341716,.461939766, .415734806,-.097545161,-.490392640,-.277785117,.277785117,.490392640,.097545161,-.415734806,
+ .353553391,-.353553391,-.353553391,.353553391,.353553391,-.353553391,-.353553391,.353553391, .277785117,-.490392640,.097545161,.415734806,-.415734806,-.097545161,.490392640,-.277785117,
+ .191341716,-.461939766,.461939766,-.191341716,-.191341716,.461939766,-.461939766,.191341716, .097545161,-.277785117,.415734806,-.490392640,.490392640,-.415734806,.277785117,-.097545161);
+const int ZZ[64] = int[](0,1,5,6,14,15,27,28, 2,4,7,13,16,26,29,42, 3,8,12,17,25,30,41,43, 9,11,18,24,31,40,44,53, 10,19,23,32,39,45,52,54, 20,22,33,38,46,51,55,60, 21,34,37,47,50,56,59,61, 35,36,48,49,57,58,62,63);
+void main() {
+    ivec2 l = ivec2(gl_LocalInvocationID.xy), b = ivec2(gl_WorkGroupID.xy); int bw = (size.x + 7) / 8;
+    vec3 s = vec3(0);
+    for (int x = 0; x < 8; ++x) {
+        ivec2 p = min(b * 8 + ivec2(x, l.y), size.xy - 1); uint v = px[p.y * size.x + p.x]; vec3 c = vec3(v & 255u, v >> 8 & 255u, v >> 16 & 255u);
+        s += C[l.x * 8 + x] * vec3(dot(c, vec3(.299, .587, .114)) - 128.0, dot(c, vec3(-.168735892, -.331264108, .5)), dot(c, vec3(.5, -.418687589, -.081312411)));
+    }
+    t[l.y * 8 + l.x] = s; barrier();
+    s = vec3(0); for (int y = 0; y < 8; ++y) s += C[l.y * 8 + y] * t[y * 8 + l.x];
+    int n = l.y * 8 + l.x, o = (b.y * bw + b.x) * 192 + ZZ[n]; vec3 q = s * vec3(step_[n], step_[64 + n], step_[64 + n]); ivec3 r = ivec3(floor(q + 0.5));
+    coef[o] = int16_t(r.x); coef[o + 64] = int16_t(r.y); coef[o + 128] = int16_t(r.z);
+}

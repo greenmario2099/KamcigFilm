@@ -1,0 +1,43 @@
+Engine speed on the Galaxy S23 Ultra, 29 December 2026, with whole pictures (see driver_tiles.txt). Milliseconds, medians.
+
+1. The glow: 49 x 49 neighbours per cell, or a sum of products "across times down"?
+  A round pattern can be written exactly as a sum of such products. Light in the wrong place when only the strongest ones are kept:
+    products            1        2        3        4        5        6        8
+    our own films     16.4 %    5.4 %    1.8 %    1.2 %    0.36 %   0.27 %   0.18 %
+    Twilight          31.5 %    7.7 %    1.1 %    0.6 %    0.43 %   0.31 %   0.22 %
+  Chosen: 5. Error of the light in the film steps check stays 0.0019 stops, as with the full sum. Pictures before and after: 0.1 of 255 steps per pixel.
+    full sum 136.0  ->  five products 25.0  ->  and settings as constants 15.6  ->  and half precision, lamp decision outside the loop 2.4
+  Second half in one run (tests/time_glow.py): without lamps 3.4, half precision 1.7; with lamps 7.3, half precision 4.4; lamps stored beside the light 9.3 / 6.1.
+  Tile shape hardly matters (8x8 20.7, 1x64 20.1, 1x128 28.8), adding both sides first is slower in half precision (2.2 against 1.9).
+
+2. Settings in registers (uniform buffer) or in ordinary memory (storage buffer)? Run alternately three times, tests/time_constants.py:
+    raw 5.7/6.4  green 35.8/36.1  redblue 24.4/25.1  expose 10.5/11.5  glowrow 1.1/2.4  glow 14.3/17.8  emulsion 23.7/35.7  print 14.8/28.5  all steps 161.7/195.3
+
+3. Tile sizes, same clock speed within each row:
+    emulsion  16x16 35.9   8x16 35.6   8x8 40.8   16x8 41.6   32x16 49.6
+    print     32x16 22.1   16x16 21.0   32x8 21.1   16x8 23.7   8x8 27.9   32x32 59.2
+    green and redblue  32x32 75.0 + 51.9   16x16 71.8 + 50.7        expose  16x16 23.4   32x32 30.2
+
+4. The phone changes its clock speed by a factor of 2.3 between runs (the raw step: 13.0 to 5.7 ms with the same code), so only numbers from one run may be compared.
+
+5. Complete photos, RAW file to saved JPEG, 12 MP (engine/phone.sh 12):
+                       before the glow, constants        after
+    test chart                   620                       205
+    coffee pot                   633                       214
+    forest                       637                       292
+    forest, Night 500T           639                       289
+    1/2 size                     317                        83
+    1/4 size (viewfinder)        238                        57   of which film steps 7
+  AaronFilm's best time on this phone is 57,300 ms: about 200 times as long.
+
+6. Version 0.3 with lens filters, 17:04, valley photo (12 MP, day250), engine/tests/phone_filters.sh. Medians of 6, the versions taking turns. The phone was warm (battery
+   35.7 -> 38.0 degrees, 34 % charged) and in use, so these numbers only compare with each other:
+                       round 1   round 2   round 3      film steps in rounds 2 and 3
+    no filter            835       737       632        162 / 168
+    polariser            701       701       680        223 / 229
+    CD case              526       678       700        231 / 243
+    red/green            774       712       724        233 / 238
+   So a filter costs about 60 to 75 ms at this clock speed. Best single runs with a filter, before the phone slowed down: 396 to 483 ms.
+   OPEN: even without a filter this is 2 to 3 times the 205-292 ms of the morning (point 5). RAW steps took 250 ms in nearly all runs, 93 in the fastest. Warm phone, or the
+   noise measurement that was added in between? Measure again with a cool, charged phone, old and new taking turns.
+   Even the slowest median here (835 ms) is 69 times faster than AaronFilm's best time. Viewfinder, clip and measuring were not reached; the phone was needed.

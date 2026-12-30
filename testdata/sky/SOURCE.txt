@@ -1,0 +1,2 @@
+Test photos for the sky finder. Source: HDR+ Burst Photography Dataset (Hasinoff et al., SIGGRAPH Asia 2016), hdrplusdata.org, licence CC BY-SA.
+First frame (payload_N000.dng) of these folders of the curated subset: bridge 0272_20160521_145117_858, church 0272_20160515_130708_549, branches 0039_20141005_130438_317, glass 0043_20161103_114437_266, lake 0543_20150918_143723_450, sunset 0543_20150918_185854_904, grey 0919_20150905_181412_593, deadtree 0919_20150906_130312_427, interior 0127_20161018_111029_303.

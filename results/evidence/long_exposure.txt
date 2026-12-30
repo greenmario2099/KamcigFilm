@@ -1,0 +1,28 @@
+Can another app expose longer than the 0.15 s the S23 Ultra reports? Yes. Proven on the phone on 29 December 2026 (tests/shutter.py, Trial.kt).
+
+Why: every camera of the phone has a second, private entry beside the public limit:
+  android.sensor.info.exposureTimeRange          up to 150,004,560 ns  (what other apps are told)
+  samsung.android.sensor.info.exposureTimeRange  83,333 - 30,000,000,000 ns = 30 s  (main, ultrawide, both telephotos, front)
+The app reads the private entry of each lens and offers exactly that.
+
+Three ways to ask for a long picture, main lens, ISO 50:
+  asked                                   0.5 s                1 s                  2 s                  4 s
+  one long picture between normal ones    there after 0.90 s   1.39                 2.35                 4.35     viewfinder back after 0.1 s
+  stop the stream, then one picture       0.63                 1.16                 2.15                 4.14     viewfinder back after twice the time
+  the whole stream at the long time       0.87                 3.06                 6.49                 -        up to 6 more long frames follow: minutes at 30 s
+Chosen: one long picture between normal ones. The sensor's own record of every photo is checked; a phone that shortens the time is switched to the third way.
+
+All lenses, ISO 50, phone lying in a dark place. Every photo's record shows exactly the time asked for, and the light in the RAW file grows with it
+(average above black, of 959):
+  lens         1 s     10 s     30 s
+  0.6x         0.8     11.0     34.3
+  1x           0.3      4.1     14.7
+  3x           8.2     80.0    127.2   (light changed during the test)
+  10x          0.4      2.1      6.4
+  Front        1.1     10.7     34.6
+30 s at ISO 800 gives 450 of 1023: a normally exposed picture in near darkness.
+Every photo was there 0.35-0.4 s after its exposure ended, and the viewfinder ran again 0.1 s later.
+Not tried yet: longer than 30 s (another app lists 51 s for this phone), stopping a running exposure, and the S22.
+
+Earlier research: DeepSkyCamera lists 0.15 s reported and 51 s reached for the S23 family, 30 s for the S22 with Exynos (https://www.deepskycamera.de/smartphones.php).
+Open Camera found that Samsung phones keep the running preview's time for a photo; that is not so on this phone (https://sourceforge.net/p/opencamera/code/).

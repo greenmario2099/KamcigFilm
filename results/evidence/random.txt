@@ -1,0 +1,9 @@
+[random generator] over a 1024x1024 picture
+  pcg4d (used):       even spread 248 (ideal 255 +- 23), strongest neighbour link 0.0012 (chance 0.0039), strongest hidden pattern x14.5 (chance about x16)
+  pcg3d:              even spread 270 (ideal 255 +- 23), strongest neighbour link 0.0019 (chance 0.0039), strongest hidden pattern x13.2 (chance about x16)
+  sine trick (common in shaders): even spread 235 (ideal 255 +- 23), strongest neighbour link 0.0019 (chance 0.0039), strongest hidden pattern x48.5 (chance about x16)
+  link between the four numbers of one call: 0.0013; between two seeds: 0.0001
+[uniform to normal] largest distribution error, kurtosis (0 = ideal), values beyond 4 sigma per million (ideal 63)
+  Box-Muller (used)            0.092%  +0.015  72
+  inverse curve, rational fit  0.135%  +0.003  53
+  sum of four uniforms         0.769%  -0.298  0

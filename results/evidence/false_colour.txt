@@ -1,0 +1,15 @@
+method                  false colour up to 0.5 / all | real photos, overall dB / colour dB: pixel4a galaxys10
+none                     0.633 / 1.188          | 38.16 / 40.87   38.15 / 40.81
+median 3x3               0.625 / 1.180          | 37.42 / 41.12   37.62 / 40.95
+median 5x5               0.590 / 1.143          | 36.91 / 40.41   37.27 / 40.73
+coherence 5x5            0.623 / 1.197          | 38.13 / 41.24   38.18 / 40.94
+coherence 9x9            0.374 / 1.164          | 38.10 / 41.23   38.20 / 41.00
+coherence 13x13          0.173 / 0.999          | 38.05 / 41.15   38.21 / 41.01
+coherence 13x13 strong   0.165 / 0.896          | 37.18 / 40.29   38.08 / 41.06
+coherence 17x17          0.144 / 0.875          | 37.55 / 40.66   38.17 / 41.05
+pixel4a    clean     overall dB / colour dB: without 38.75 / 41.54   with 38.75 / 42.10
+pixel4a    ISO 1600  overall dB / colour dB: without 33.71 / 40.13   with 33.74 / 40.68
+galaxys10  clean     overall dB / colour dB: without 38.33 / 40.99   with 38.37 / 41.11
+galaxys10  ISO 1600  overall dB / colour dB: without 35.62 / 40.26   with 35.62 / 40.28
+pixel6pro  clean     overall dB / colour dB: without 41.52 / 44.74   with 41.66 / 45.62
+pixel6pro  ISO 1600  overall dB / colour dB: without 36.01 / 44.05   with 36.05 / 44.44

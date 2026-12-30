@@ -1,0 +1,15 @@
+[hot pixels] 30 s at ISO 800 on the S23 Ultra, samples far above their neighbours, by strength (times the expected noise)
+  above  8:  3069, of which the rule removes 93 %
+  above 12:  1894, of which the rule removes 93 %
+  above 20:  1128, of which the rule removes 91 %
+  above 40:   179, of which the rule removes 90 %
+[points of light] share that loses a sample, by strength
+  white star core 1.0 pixels:  15x  0.1 %    30x  0.0 %    60x  0.0 %   200x  0.0 %
+  white star core 1.5 pixels:  15x  0.0 %    30x  0.0 %    60x  0.0 %   200x  0.0 %
+  white star core 2.0 pixels:  15x  0.0 %    30x  0.0 %    60x  0.0 %   200x  0.0 %
+  red lamp   core 1.0 pixels:  15x 14.7 %    30x 22.3 %    60x 16.1 %   200x  9.0 %
+  red lamp   core 1.5 pixels:  15x 11.8 %    30x 13.8 %    60x  4.7 %   200x  0.2 %
+  red lamp   core 2.0 pixels:  15x  2.6 %    30x  0.8 %    60x  0.3 %   200x  0.0 %
+  blue lamp  core 1.0 pixels:  15x 11.6 %    30x  8.0 %    60x  3.7 %   200x  1.0 %
+  blue lamp  core 1.5 pixels:  15x  6.5 %    30x  3.3 %    60x  0.3 %   200x  0.0 %
+  blue lamp  core 2.0 pixels:  15x  2.0 %    30x  0.0 %    60x  0.0 %   200x  0.0 %

@@ -1,0 +1,108 @@
+THE TWO PHONES, MEASURED OVER USB          29 December 2026
+Galaxy S22 (SM-S901B, Exynos, graphics chip Xclipse 920, Vulkan 1.3.279) and Galaxy S23 Ultra (SM-S918B, Snapdragon, Adreno 740, Android 17). "Steps" are steps of the sensor, 0 to 1023.
+Tools: android/tests/trial.py, night.py (photos through the app's own camera code), engine/tests/check_phone.sh, raw16.py. Dark frames: the phone lying on its lenses.
+
+1. WHAT THEY SAY ABOUT THEIR LENSES (dumpsys media.camera)
+                          focal length, aperture    sensor in mm    RAW pixels    really amplified up to ISO    stabiliser
+   S22         main       5.4 mm  f/1.8             8.16 x 6.12     4080 x 3060   640                           yes
+               3x         7.0 mm  f/2.4             3.65 x 2.74     3648 x 2736   640                           yes
+               ultrawide  2.2 mm  f/2.2             5.64 x 4.23     4032 x 3024   640                           no
+               front      3.3 mm  f/2.2             4.45 x 3.34     3648 x 2736   800                           no
+   S23 Ultra   main       6.3 mm  f/1.7             9.79 x 7.34     4080 x 3060   3200                          yes
+               3x, 10x    7.9 and 27.2 mm           4.09 x 3.06     3648 x 2736   400                           yes
+               ultrawide  2.2 mm  f/2.2             5.60 x 4.20     4000 x 3000   400                           no
+               front      3.3 mm  f/2.2             4.48 x 3.36     4000 x 3000   800                           no
+   Both: 10 bits, ISO 50 to 3200, 30 s in Samsung's own entry; other apps are told 0.1 s (S22) and 0.15 s (S23 Ultra). Black: S23 Ultra 64, S22 0. The viewfinder may fall to 15 pictures per second on the S22
+   (range 15 to 30); the S23 Ultra offers no range from 15, only 7 to 30, so it keeps 30.
+
+2. THE S22 CUTS OFF BLACK
+   Its RAW frames hold 0 for everything below black. Half of the noise of a dark place is missing then, the rest averages 0.4 times the noise instead of 0, and white balance turns
+   that into purple. The user's night photos had this veil. Now taken off by calculation (cut_off in host/film.h, cutOff in shaders/common.glsl), tests/check_black.py:
+   red / green / blue of a black field, white = 1000         before          after
+      S22, one frame at ISO 3200                             35/23/131       15/15/15
+      S22, 12 frames merged                                  29/21/118       4/6/5
+      S22, picture at 1/4 size                               57/34/169       12/16/16
+      S23 Ultra, one frame                                   32/19/109       19/19/19      (it keeps what lies below black; here the engine had cut it off too early)
+
+   It also takes off a little too much. Light in dark frames, in steps (and in units of the noise), red / green / blue, from the share of zeros and the mean:
+      main lens   ISO  200  +0.01 (+0.01)   -0.25 (-0.17)   -0.07 (-0.05)         ISO 640  +0.16 (+0.05)   -0.08 (-0.02)   +0.01 (0.00)       ISO 3200  -0.43 (-0.04)   -0.25 (-0.02)   -1.26 (-0.12)
+      3x lens     ISO  200  +0.13 (+0.06)   +0.12 (+0.05)   +0.09 (+0.04)         ISO 640  -0.73 (-0.11)   -0.89 (-0.14)   -0.86 (-0.13)      ISO 3200  -2.66 (-0.08)   -3.00 (-0.09)   -2.62 (-0.08)
+      ultrawide   ISO  200  -0.04 (-0.03)   -0.02 (-0.02)   -0.04 (-0.03)         ISO 640  +0.05 (+0.02)   +0.01 ( 0.00)   +0.05 (+0.02)      ISO 3200  -1.06 (-0.08)   -1.46 (-0.10)   -1.13 (-0.08)
+   and its green pixels are noisier: 11.9 steps against 10.5 and 10.4 for red and blue at ISO 3200 with the main lens; at ISO 640 3.2 against 3.1. The fortress photo (3x lens, ISO 1637):
+   17.1 against 15.2 and 14.9 steps, its darkest places 0.14 to 0.19 times the noise below black. Both had left black areas green. The app now reads both from the photo itself.
+   Above about ISO 1250 it also smooths its frames: noise of k x k means times k, red minus blue (the same for all k if pixels are independent)
+      k                          1      2      4      8      16     32
+      S22 main, ISO 640          2.71   2.71   2.72   2.72   2.74   2.78        ISO 3200    7.89   9.04   10.66   11.65   11.98   12.58
+      S22 3x, ISO 640            5.10   5.19   5.21   5.26   5.36   5.22        ISO 1250    8.82   9.50   10.08   10.43   10.32   10.83
+      S23 Ultra 3x, ISO 400      4.87   4.87   4.89   4.83   4.76   4.64
+
+3. THE ISO THEY STATE
+   In the dark the S23 Ultra's automatic exposure states ISO 31364 for the main lens; the RAW frame holds ISO 6475 (compared with frames of known ISO at the same light). Its ultrawide
+   and tele lenses never go beyond ISO 400: dark frames at stated ISO 400, 640, 800, 1000, 1250, 1600, 2400 and 3200 have the same noise (ultrawide 2.51 to 2.61 steps, 3x 3.57 to
+   3.64, 10x 2.85 to 2.88). Believing it made night photos 2.3 stops too bright. Now the app limits what it believes and compares the light of the first frame with the viewfinder's:
+   main lens 0.04 stops off. The S22 does multiply its RAW frames: noise grows up to ISO 3200.
+
+4. THE NOISE THEY STATE (variance = S x light + O, light 0 to 1)
+   Measured from equal frames of a scene that holds still: the difference between two frames holds nothing but noise, the scene's own light varies by place.
+                                  S per ISO, measured      stated         read noise in steps, measured           stated
+   S23 Ultra   main               1.77e-7                  2.1e-7 x ISO + 1.7e-4   0.48 + 0.00037 x ISO (1.20 at ISO 1920, 2.90 at 6475)      0
+               ultrawide          2.6e-6                   1.7e-6         0.43 + 0.00465 x ISO (2.30 at ISO 400)                      0
+               3x                 4.6e-6                   1.4e-6         0.42 + 0.00633 x ISO (2.95 at ISO 400)                      1.3 at ISO 400
+               10x                3.7e-6                   1.4e-6         0.40 + 0.0055 x ISO (2.60 at ISO 400)                       1.3 at ISO 400
+               front (one photo)  1.9e-6                                  3.6 at ISO 800                                              0
+   S22         main               1.6e-6 (night photos)    1.9e-6         1.6 + 0.0035 x ISO (12.6 at ISO 3200)                       0
+               3x                                          7.0e-6         1.1 + 0.0098 x ISO (33 at ISO 3200)                         0
+               ultrawide                                                  1.1 + 0.0046 x ISO (15.5 at ISO 3200)                       0
+   Noise read from real S22 photos by film_see_noise against dark frames at the same ISO: 16.3 / 17.1, 12.2 / 12.8, 11.4 / 10.9, 8.9 / 8.2, 9.5 / 10.4, 4.1 / 4.4, 2.0 / 2.7 steps.
+   These figures are built in (film_known in host/film.h). What they bring for one photo of the S23 Ultra, tests/evidence_lens_noise.py, real photos made dark:
+   distance from the noise-free picture (Lab units, 1 = just visible): single pixels / blotches of 8 pixels in brightness / in colour
+   church    0.6x lens, ISO  50, 1.2 stops dark: phone's figures  2.23 / 0.15 / 1.10     measured  2.24 / 0.17 / 1.12
+   church    0.6x lens, ISO 400, 1.2 stops dark: phone's figures  3.86 / 0.41 / 2.42     measured  3.80 / 0.53 / 2.45
+   church    0.6x lens, ISO 400, 3.5 stops dark: phone's figures  6.95 / 1.14 / 5.68     measured  5.89 / 1.12 / 4.44
+   church    3x   lens, ISO  50, 1.2 stops dark: phone's figures  2.65 / 0.17 / 1.40     measured  2.55 / 0.23 / 1.37
+   church    3x   lens, ISO 400, 1.2 stops dark: phone's figures  5.04 / 0.48 / 3.25     measured  4.34 / 0.68 / 2.91
+   church    3x   lens, ISO 400, 3.5 stops dark: phone's figures  9.39 / 1.35 / 7.14     measured  6.53 / 1.36 / 4.98
+   church    10x  lens, ISO  50, 1.2 stops dark: phone's figures  2.45 / 0.16 / 1.27     measured  2.42 / 0.21 / 1.27
+   church    10x  lens, ISO 400, 1.2 stops dark: phone's figures  4.49 / 0.44 / 2.85     measured  4.12 / 0.62 / 2.72
+   church    10x  lens, ISO 400, 3.5 stops dark: phone's figures  7.99 / 1.15 / 6.07     measured  6.26 / 1.25 / 4.74
+   church    1x   lens, ISO  50, 1.2 stops dark: phone's figures  1.58 / 0.08 / 0.57     measured  1.50 / 0.07 / 0.53
+   church    1x   lens, ISO 400, 1.2 stops dark: phone's figures  2.12 / 0.18 / 1.04     measured  2.01 / 0.13 / 0.91
+   church    1x   lens, ISO 400, 3.5 stops dark: phone's figures  3.43 / 0.46 / 2.33     measured  3.31 / 0.39 / 2.16
+   galaxys10 0.6x lens, ISO  50, 1.2 stops dark: phone's figures  2.04 / 0.17 / 0.99     measured  2.06 / 0.19 / 1.03
+   galaxys10 0.6x lens, ISO 400, 1.2 stops dark: phone's figures  3.35 / 0.41 / 2.10     measured  2.90 / 0.46 / 1.99
+   galaxys10 0.6x lens, ISO 400, 3.5 stops dark: phone's figures  8.93 / 1.71 / 7.82     measured  5.16 / 1.10 / 4.13
+   galaxys10 3x   lens, ISO  50, 1.2 stops dark: phone's figures  2.51 / 0.19 / 1.25     measured  2.23 / 0.24 / 1.22
+   galaxys10 3x   lens, ISO 400, 1.2 stops dark: phone's figures  4.86 / 0.52 / 3.15     measured  3.23 / 0.57 / 2.34
+   galaxys10 3x   lens, ISO 400, 3.5 stops dark: phone's figures 12.13 / 1.88 / 9.77     measured  6.05 / 1.34 / 4.82
+   galaxys10 10x  lens, ISO  50, 1.2 stops dark: phone's figures  2.26 / 0.18 / 1.11     measured  2.16 / 0.22 / 1.14
+   galaxys10 10x  lens, ISO 400, 1.2 stops dark: phone's figures  4.04 / 0.46 / 2.54     measured  3.08 / 0.52 / 2.19
+   galaxys10 10x  lens, ISO 400, 3.5 stops dark: phone's figures  9.49 / 1.51 / 7.59     measured  5.64 / 1.22 / 4.50
+   galaxys10 1x   lens, ISO  50, 1.2 stops dark: phone's figures  1.74 / 0.13 / 0.72     measured  1.48 / 0.09 / 0.52
+   galaxys10 1x   lens, ISO 400, 1.2 stops dark: phone's figures  2.00 / 0.18 / 0.97     measured  1.90 / 0.16 / 0.87
+   galaxys10 1x   lens, ISO 400, 3.5 stops dark: phone's figures  2.85 / 0.41 / 1.92     measured  2.85 / 0.40 / 1.89
+   In the dark: colour blotches a fifth to a half smaller with the ultrawide and tele lenses, single pixels 15 to 50 %. Slow changes of brightness grow a little in normal light (from
+   0.5 to 0.7 at most, still invisible). For merging, the 3x lens uses 8 to 10 of 12 frames instead of 6 to 9; noise left: 0.30 instead of 0.33 in even places, the same at edges.
+
+   Checked again after midnight with new frames of 1 s on the S23 Ultra, up to 132 steps of light (measured / built in):
+      main lens ISO 800 and 3200: light noise 1.74e-7 and 1.86e-7 / 1.77e-7, read noise 0.85 and 1.79 / 0.78 and 1.67; 3x at ISO 100 and 400: 4.9e-6 and 4.7e-6 / 4.6e-6, 1.11 and 3.02 /
+      1.05 and 2.95; ultrawide at ISO 100 and 400: 2.6e-6 both / 2.6e-6, 0.82 and 2.35 / 0.90 and 2.29.
+
+5. NIGHT PHOTOS ON THE PHONES
+   S22:        12 frames of 1/10 s at ISO 640, ready 2.0 s after the press, 10 of them counted. Viewfinder in the dark: 13 to 16 pictures per second.
+   S23 Ultra:  main lens 12 frames of 1/10 s at ISO 1920, ready 1.44 to 1.48 s after the press, saved after 1.56 to 1.87 s, 9 to 12 frames counted; noise 4.73 steps in one frame, 0.92 to 1.17
+               merged, at 1.7 times the light: 7 to 8.6 times better. Ultrawide 12 of 1/13 s at ISO 150, saved after 1.5 s, 12 counted; 3x and 10x 12 of 1/33 s at ISO 400, saved after 0.9 s,
+               12 counted. The sharpest of the first three frames leads, because pressing the shutter shakes the phone (the first of a recorded series lay 4 pixels away from the others).
+   Faulty pixels in twelve real dark frames of the S23 Ultra: 1138 stand out by more than 5 steps, 115 by more than 30; after merging 173 and 1.
+
+   With the final engine (0.6.1, S23 Ultra, very dark table): 8 to 12 of 12 frames counted with all four back lenses, ready 0.70 to 1.45 s after the press, saved after 0.8 to 1.6 s.
+
+6. SPEED AND THE SAME PICTURES AS ON THE PC (check_phone.sh, 13 pictures, filters included)
+   S23 Ultra, final engine: all 13 equal to the PC's, worst area of 32 pixels 0.71 of 255 steps off. A complete photo of 12 megapixels 243 to 321 ms, best 229 (three photos, 6 each, twice).
+   S22, an earlier build of the evening: all 13 equal, worst area 0.32; 275 to 312 ms. The final engine has not run on the S22 yet.
+   (0.53 to 0.84 s on the S23 Ultra on the afternoon of 29 December was the warm phone.)
+   Preview in the dark, S23 Ultra: a picture takes 33 to 40 ms, a little more than the 33 between two frames. Frames that came meanwhile were thrown away, which left 14.9 pictures per second
+   with the main lens. Now the newest one waits (Newest.kt): 24 to 25.5 with the main lens, 28 to 29 with 3x and 10x.
+   Self-check at the first start: right on both. The S23 Ultra differs in 25 of 1296 areas, all in fine stripes, where a rounding error turns the direction of a line; so up to 2 % may
+   differ as long as the mean is right.
+
+7. A CRASH ON THE S22, 17:23: "Image is already closed". Closing a camera takes back its pictures, even one that arrives a moment later. Such a one is dropped now (Pairing.kt, with a test).

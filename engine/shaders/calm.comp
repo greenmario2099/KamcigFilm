@@ -1,0 +1,26 @@
+#version 460
+// Step 5c: swaps the blotchy coarse colour for the evened-out one. Where colour also flips from pixel to pixel beside strong
+// fine detail, it is an artefact of the sensor mosaic, and the coarse colour replaces it completely.
+#extension GL_GOOGLE_include_directive : enable
+#include "common.glsl"
+#include "params.glsl"
+#ifndef FINE
+#define FINE 0.3
+#endif
+layout(local_size_x = 16, local_size_y = 16) in;
+layout(set = 0, binding = 1, std430) buffer Io { f16vec4 light[]; };
+layout(set = 0, binding = 2, std430) readonly buffer In { f16vec4 stat_[]; };
+layout(set = 0, binding = 3, std430) readonly buffer Wi { f16vec4 wide[]; };
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy), n = (size.xy + 3) / 4; if (any(greaterThanEqual(p, size.xy))) return;
+    vec2 q = (vec2(p) + 0.5) / 4.0 - 0.5; ivec2 b = ivec2(floor(q + 0.5)); vec2 f = q - vec2(b), w[3] = vec2[](0.5 * (0.5 - f) * (0.5 - f), 0.75 - f * f, 0.5 * (0.5 + f) * (0.5 + f)); vec4 s = vec4(0), e = vec4(0);
+    for (int y = 0; y < 3; ++y) for (int x = 0; x < 3; ++x) { ivec2 c = clamp(b + ivec2(x, y) - 1, ivec2(0), n - 1); int i = c.y * n.x + c.x; float k = w[x].x * w[y].y; s += k * vec4(stat_[i]); e += k * vec4(wide[i]); }
+    float flip = 1.0 - length(s.xy) / max(s.z, 1e-6), k = clamp(3.0 * s.w * clamp(2.0 * flip, 0.0, 1.0), 0.0, 1.0);
+    f16vec4 old = light[p.y * size.x + p.x]; vec3 c = vec3(old.xyz); vec2 d = c.xz - c.yy - s.xy, r = d / (e.zw + 1e-6);
+    // Colour that differs from its surroundings by no more than the sensor's noise is noise. Its brightness stays, as fine grey grain instead of coloured dots; all three colours
+    // together tell that brightness best, each counting by how little noise it has.
+    float a = dot(r, r), t = FINE * cloud[0].w, keep = a * a / (a * a + t * t + 1e-12); vec3 v = vec3(0), m = vec3(0); for (int i = 0; i < 4; ++i) { int q = size.z >> (2 * i) & 3; v[q] += noiseO[i] + 0.01 * noiseS[i]; m[q] += 1.0; }
+    v = m / (v + 1e-12); v /= v.x + v.y + v.z; c.y += (1.0 - keep) * (v.x * d.x + v.z * d.y); d *= keep;
+    c.xz = c.yy + e.xy + d * (1.0 - k);      // below 0 stays, toFilm in params.glsl cuts
+    light[p.y * size.x + p.x] = f16vec4(c, old.w);
+}

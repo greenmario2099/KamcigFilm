@@ -1,0 +1,51 @@
+Measuring mode in simulated scenes, 29 December 2026 (bash engine/tests/check_measure.sh new). PC only; a real polariser in front of the phone is still to come.
+
+The RAW values of real photos stand for the light of a scene. Its sky gets the polarisation of a clear day, the lower part that of shiny ground, with glints in all
+directions. A polariser is turned in front of it, unevenly, by a hand that shakes (12 pixels between frames unless stated), with the noise of the camera. The
+program knows neither the angles nor the shake. Then: how far off the angles are, the share of polarised light (0 to 1), and the finished picture behind a CD case,
+compared with one made from the true polarisation. "Blurred": every frame is smeared by a random length in a random direction, as a hand that turns a filter does.
+
+26 cases. Solved where it should be: angles at most 0.47 degrees off, polarised light in the sky at most 0.016 off, pictures 0.49 to 1.35 of 255 steps from the
+truth. A filter that is not turned, or turned by a quarter only, is recognised and said so. Per frame 48 to 65 ms, the calculation at the end 436 to 776 ms (PC, 5 threads).
+
+Which frame becomes the photo: light x detail against the brightest one alone, blur in pixels
+  valley, blurred by up to 12 px     chosen  1.5   brightest alone  9.9   (light of the chosen one: 92 % of the brightest)
+  church, blurred by up to 12 px     chosen  0.7   brightest alone  9.2   (light of the chosen one: 88 % of the brightest)
+  valley, blurred, noise x 3         chosen  1.5   brightest alone  9.9   (light of the chosen one: 92 % of the brightest)
+  valley, blurred, another hand      chosen  2.2   brightest alone  2.2   (light of the chosen one: 100 % of the brightest)
+  lake, blurred, a third hand        chosen  0.3   brightest alone  1.2   (light of the chosen one: 86 % of the brightest)
+  valley, filter rests at the end    chosen  0.7   brightest alone  5.0   (light of the chosen one: 91 % of the brightest)
+
+valley | 16 frames, 16 kept, cover 1.00, 55.5 ms each; solved in 570 ms: 16 frames, restlessness 0.1 angles: 0.04 degrees; share: 0.004 off in the sky, 0.019 elsewhere, 0.1 % picture: 0.62 of 255 steps (effect 9.0), 0.04 % of pixels off by more than 12
+valley, shake 60 px | 16 frames, 16 kept, cover 1.00, 52.6 ms each; solved in 577 ms: 16 frames, restlessness 0.1 angles: 0.03 degrees; share: 0.004 off in the sky, 0.018 elsewhere, 0.2 % picture: 0.59 of 255 steps (effect 8.8), 0.03 % of pixels off by more than 12
+valley, three times the noise | 16 frames, 16 kept, cover 1.00, 60.3 ms each; solved in 767 ms: 16 frames, restlessness 0.1 angles: 0.04 degrees; share: 0.005 off in the sky, 0.020 elsewhere, 0.1 % picture: 0.83 of 255 steps (effect 9.6), 0.12 % of pixels off by more than 12
+valley, 8 frames | 8 frames, 8 kept, cover 0.95, 57.7 ms each; solved in 436 ms: 8 frames, restlessness 0.1 angles: 0.09 degrees; share: 0.004 off in the sky, 0.035 elsewhere, 1.5 % picture: 0.95 of 255 steps (effect 9.3), 0.34 % of pixels off by more than 12
+valley, 40 frames | 40 frames, 24 kept, cover 1.00, 55.0 ms each; solved in 776 ms: 24 frames, restlessness 0.1 angles: 0.02 degrees; share: 0.003 off in the sky, 0.015 elsewhere, 0.1 % picture: 0.49 of 255 steps (effect 9.2), 0.01 % of pixels off by more than 12
+valley, a quarter turn | 16 frames, 16 kept, cover 0.56, 56.6 ms each; NOT solved in 0 ms: Turn the filter further next time, a good half turn.
+valley, light wobbles 1 % | 16 frames, 16 kept, cover 1.00, 55.1 ms each; solved in 594 ms: 16 frames, restlessness 0.1 angles: 0.47 degrees; share: 0.005 off in the sky, 0.019 elsewhere, 0.1 % picture: 0.73 of 255 steps (effect 9.0), 0.04 % of pixels off by more than 12
+valley, a part sways 8 px | 16 frames, 16 kept, cover 1.00, 59.5 ms each; solved in 565 ms: 16 frames, restlessness 0.2 angles: 0.04 degrees; share: 0.004 off in the sky, 0.023 elsewhere, 0.4 % picture: 0.70 of 255 steps (effect 9.0), 0.08 % of pixels off by more than 12
+church | 16 frames, 16 kept, cover 1.00, 57.5 ms each; solved in 547 ms: 16 frames, restlessness 0.3 angles: 0.04 degrees; share: 0.007 off in the sky, 0.021 elsewhere, 0.3 % picture: 1.11 of 255 steps (effect 5.3), 0.42 % of pixels off by more than 12
+bridge | 16 frames, 16 kept, cover 1.00, 54.8 ms each; solved in 560 ms: 16 frames, restlessness 0.2 angles: 0.01 degrees; share: 0.010 off in the sky, 0.016 elsewhere, 0.8 % picture: 0.82 of 255 steps (effect 11.7), 1.01 % of pixels off by more than 12
+branches | 16 frames, 16 kept, cover 1.00, 61.7 ms each; solved in 629 ms: 16 frames, restlessness 0.1 angles: 0.01 degrees; share: 0.016 off in the sky, 0.017 elsewhere, 0.7 % picture: 1.17 of 255 steps (effect 5.8), 0.70 % of pixels off by more than 12
+lake | 16 frames, 16 kept, cover 1.00, 52.6 ms each; solved in 583 ms: 16 frames, restlessness 0.3 angles: 0.03 degrees; share: 0.004 off in the sky, 0.015 elsewhere, 0.7 % picture: 1.04 of 255 steps (effect 5.3), 0.62 % of pixels off by more than 12
+sunset | 16 frames, 16 kept, cover 1.00, 52.6 ms each; solved in 547 ms: 16 frames, restlessness 0.1 angles: 0.03 degrees; share: 0.006 off in the sky, 0.021 elsewhere, 0.1 % picture: 1.35 of 255 steps (effect 2.2), 0.80 % of pixels off by more than 12
+glass | 16 frames, 16 kept, cover 1.00, 58.6 ms each; solved in 562 ms: 16 frames, restlessness 0.1 angles: 0.02 degrees; share: 0.004 off in the sky, 0.014 elsewhere, 0.2 % picture: 1.10 of 255 steps (effect 7.1), 1.04 % of pixels off by more than 12
+dead tree, shake 30 | 16 frames, 16 kept, cover 1.00, 52.3 ms each; solved in 554 ms: 16 frames, restlessness 0.5 angles: 0.02 degrees; share: 0.005 off in the sky, 0.022 elsewhere, 0.6 % picture: 1.09 of 255 steps (effect 7.3), 0.76 % of pixels off by more than 12
+coffee pot (one direction) | 16 frames, 16 kept, cover 1.00, 49.4 ms each; solved in 587 ms: 16 frames, restlessness 0.5 one direction only; share: 0.000 off in the sky, 0.013 elsewhere, 0.1 % picture: 0.91 of 255 steps (effect 4.9), 0.41 % of pixels off by more than 12
+forest (one direction) | 16 frames, 16 kept, cover 1.00, 64.6 ms each; solved in 639 ms: 16 frames, restlessness 0.4 one direction only; share: 0.000 off in the sky, 0.022 elsewhere, 0.2 % picture: 0.82 of 255 steps (effect 4.0), 0.51 % of pixels off by more than 12
+coffee pot, a quarter turn | 16 frames, 16 kept, cover 0.50, 48.5 ms each; NOT solved in 0 ms: Turn the filter further next time, a good half turn.
+valley, not turned: must fail | 16 frames, 16 kept, cover 0.00, 54.3 ms each; NOT solved in 0 ms: Nothing changed while measuring. Turn the filter a good half turn. A camera filter works from one side only, so try it the other way round too.
+coffee pot, not turned: must fail | 16 frames, 16 kept, cover 0.00, 48.9 ms each; NOT solved in 0 ms: Nothing changed while measuring. Turn the filter a good half turn. A camera filter works from one side only, so try it the other way round too.
+valley, blurred by up to 12 px | 16 frames, 16 kept, cover 1.00, 61.6 ms each; solved in 571 ms: 16 frames, restlessness 0.1 photo: frame 2, blur 1.5 of 12 pixels (sharpest 0.1), light 92 % of the brightest, which has a blur of 9.9 angles: 0.05 degrees; share: 0.004 off in the sky, 0.018 elsewhere, 0.1 % picture: 0.71 of 255 steps (effect 9.4), 0.15 % of pixels off by more than 12
+church, blurred by up to 12 px | 16 frames, 16 kept, cover 1.00, 59.4 ms each; solved in 579 ms: 16 frames, restlessness 0.4 photo: frame 8, blur 0.7 of 12 pixels (sharpest 0.4), light 88 % of the brightest, which has a blur of 9.2 angles: 0.02 degrees; share: 0.007 off in the sky, 0.021 elsewhere, 0.3 % picture: 1.22 of 255 steps (effect 5.4), 0.21 % of pixels off by more than 12
+valley, blurred, noise x 3 | 16 frames, 16 kept, cover 1.00, 63.0 ms each; solved in 574 ms: 16 frames, restlessness 0.1 photo: frame 2, blur 1.5 of 12 pixels (sharpest 0.1), light 92 % of the brightest, which has a blur of 9.9 angles: 0.04 degrees; share: 0.005 off in the sky, 0.021 elsewhere, 0.1 % picture: 0.87 of 255 steps (effect 9.4), 0.19 % of pixels off by more than 12
+valley, blurred, another hand | 16 frames, 16 kept, cover 1.00, 57.4 ms each; solved in 567 ms: 16 frames, restlessness 0.1 photo: frame 1, blur 2.2 of 12 pixels (sharpest 0.1), light 100 % of the brightest, which has a blur of 2.2 angles: 0.02 degrees; share: 0.004 off in the sky, 0.018 elsewhere, 0.1 % picture: 0.64 of 255 steps (effect 9.8), 0.09 % of pixels off by more than 12
+lake, blurred, a third hand | 16 frames, 16 kept, cover 1.00, 52.1 ms each; solved in 550 ms: 16 frames, restlessness 0.3 photo: frame 6, blur 0.3 of 12 pixels (sharpest 0.3), light 86 % of the brightest, which has a blur of 1.2 angles: 0.03 degrees; share: 0.004 off in the sky, 0.014 elsewhere, 0.5 % picture: 1.29 of 255 steps (effect 5.3), 0.69 % of pixels off by more than 12
+valley, filter rests at the end | 20 frames, 20 kept, cover 1.00, 59.0 ms each; solved in 685 ms: 20 frames, restlessness 0.1 photo: frame 2, blur 0.7 of 6 pixels (sharpest 0.1), light 91 % of the brightest, which has a blur of 5.0 angles: 0.03 degrees; share: 0.003 off in the sky, 0.017 elsewhere, 0.1 % picture: 0.60 of 255 steps (effect 9.3), 0.05 % of pixels off by more than 12
+
+What was changed on the way:
+  - searching for the angles step by step: 6 to 14 degrees off. An ellipse through the frames, then refined: at most 0.5
+  - lining the frames up only at the end: a shaking hand looked like a turning filter, the progress ring filled to 0.88 although nobody turned it. Lining up on
+    arrival: 0.00. Solving became twice as fast on top (1160 -> 515 ms on the PC)
+  - scenes with a single direction of polarisation (coffee pot, forest) could not be solved at all; now they use the two ends of the turn
+  - the brightest frame became the photo, however blurred it was; now light and detail count together, and a frame can become the photo even if the filter stood still

@@ -1,0 +1,44 @@
+# Personal photos and recordings: never upload
+/testdata/from_*/
+/results/fixes/version_0.4.jpg
+/results/fixes/night_black.jpg
+
+# Test photos (1 GB of public samples and pictures made from them), kept on the PC only. Where they come from: README.md
+/testdata/*
+!/testdata/sky/
+/testdata/sky/*
+!/testdata/sky/SOURCE.txt
+
+# Large pictures and tables the tests make again
+/results/ref/
+/results/compare/
+/results/photos/
+/results/stocks/
+/results/reference/
+
+# Finished apps; from 0.6.1 on every version has a tag
+/release/
+*.apk
+
+# Built or local files
+/engine/build/
+/engine/nul
+pipelines.cache*
+/android/**/build/
+/android/.gradle/
+/android/.kotlin/
+/android/app/.cxx/
+/android/local.properties
+__pycache__/
+*.pyc
+*.log
+.idea/
+.DS_Store
+Thumbs.db
+
+# Keys must never get in
+*.jks
+*.keystore
+*.p12
+*.pem
+.env*

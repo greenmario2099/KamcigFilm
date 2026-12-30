@@ -1,0 +1,59 @@
+#version 460
+// Step 9: crystals develop, dye clouds form, the negative is printed and scanned.
+// The dye in one pixel is the sum of over a thousand independent crystals, so its mean and spread describe it fully.
+// Mean: published characteristic curves. Spread: Kodak's measured granularity. A small skew term covers deep shadows,
+// where few crystals develop: for log-normal crystal sizes skew = 1.35 spread / mean, and a normal number z becomes z + skew/6 (z^2 - 1).
+#extension GL_GOOGLE_include_directive : enable
+#include "common.glsl"
+#include "params.glsl"
+#ifndef GX
+#define GX 32
+#endif
+#ifndef GY
+#define GY 16
+#endif
+layout(constant_id = 0) const int TEST = 0;        // 1 = write densities as floats, 2 = the finished colours without rounding, and how much light the film got, for HDR files
+layout(local_size_x = GX, local_size_y = GY) in;
+layout(set = 0, binding = 1, std430) readonly buffer In { f16vec4 film[]; };
+layout(set = 0, binding = 2, std430) readonly buffer Ih { f16vec4 inhib[]; };
+layout(set = 0, binding = 3) uniform sampler2D curves;
+layout(set = 0, binding = 4) uniform sampler3D lookup;
+layout(set = 0, binding = 5, std430) writeonly buffer Out { uint px[]; };
+layout(set = 0, binding = 5, std430) writeonly buffer Fine { f16vec4 fine_[]; };
+const int A = 1, SX = GX + 2 * A, SY = GY + 2 * A;
+const vec3 BRIGHT = vec3(0.35, 0.53, 0.12);          // how much each layer's dye changes the brightness of the print; the same for all 13 colour films
+shared vec3 speck[SX * SY];       // each pixel's own surplus or shortage of dye
+
+vec3 inhibitor(vec2 p) {
+    ivec2 n = (size.xy + INHIB_CELL - 1) / INHIB_CELL; vec2 q = (p + 0.5) / float(INHIB_CELL) - 0.5, f = fract(q); ivec2 a = ivec2(floor(q)), b = clamp(a + 1, ivec2(0), n - 1); a = clamp(a, ivec2(0), n - 1);
+    return mix(mix(vec3(inhib[a.y * n.x + a.x].xyz), vec3(inhib[a.y * n.x + b.x].xyz), f.x), mix(vec3(inhib[b.y * n.x + a.x].xyz), vec3(inhib[b.y * n.x + b.x].xyz), f.x), f.y);
+}
+vec3 row(vec3 u, float r) { float y = (r + 0.5) / 3.0; return vec3(textureLod(curves, vec2(u.x, y), 0.0).x, textureLod(curves, vec2(u.y, y), 0.0).y, textureLod(curves, vec2(u.z, y), 0.0).z); }
+vec3 normals(uvec3 k) {                            // three independent normal numbers (Box-Muller)
+    vec4 u = (vec4(pcg4d(uvec4(k, 77u)) >> 8u) + 0.5) / 16777216.0; vec2 r = sqrt(-2.0 * log(u.xz)), t = 6.28318530718 * u.yw; vec3 z = vec3(r.x * cos(t.x), r.x * sin(t.x), r.y * cos(t.y)); return look.w > 0.5 ? z.xxx : z;      // black-and-white film has one layer, so one number
+}
+vec3 place(ivec2 p) {                              // where this pixel sits on the film's curves, after neighbouring dye has held development back
+    vec3 d = inhibitor(vec2(p)), e = log2(vec3(film[p.y * size.x + p.x].xyz) + vec3(overlap[0].w, overlap[1].w, overlap[2].w)) - vec3(dot(coupler[0].xyz, d), dot(coupler[1].xyz, d), dot(coupler[2].xyz, d));
+    return clamp((e - curve.x) * curve.y, 0.0, 1.0) * (1.0 - 1.0 / curve.z) + 0.5 / curve.z;
+}
+void main() {
+    ivec2 base = ivec2(gl_WorkGroupID.xy) * ivec2(GX, GY);
+    if (grain.y > 0.0) for (int i = int(gl_LocalInvocationIndex); i < SX * SY; i += GX * GY) {
+        ivec2 p = clamp(base + ivec2(i % SX, i / SX) - A, ivec2(0), size.xy - 1); 
+        vec3 u = place(p), sd = grain.xyz * row(u, 2.0), z = normals(uvec3(p, size.w));
+        speck[i] = sd * (z + 0.225 * min(sd / max(row(u, 1.0), vec3(1e-3)), vec3(1)) * (z * z - 1.0));       // few crystals in deep shadows: more small gaps than large clumps
+    }
+    barrier();
+    ivec2 l = ivec2(gl_LocalInvocationID.xy), p = base + l; if (any(greaterThanEqual(p, size.xy))) return;
+    int o = (l.y + A) * SX + l.x + A, idx = p.y * size.x + p.x; vec3 d = row(place(p), 1.0);
+    if (grain.y > 0.0) {
+        vec3 side = speck[o - 1] + speck[o + 1] + speck[o - SX] + speck[o + SX], corner = speck[o - SX - 1] + speck[o - SX + 1] + speck[o + SX - 1] + speck[o + SX + 1];
+        vec3 fine = cloud[0].xyz * speck[o] + cloud[1].xyz * side + cloud[2].xyz * corner, soft = (speck[o] + curve.w * side + curve.w * curve.w * corner) / ((1.0 + 2.0 * curve.w) * (1.0 + 2.0 * curve.w));
+        d += dot(BRIGHT, fine) + cloud[1].w * (soft - dot(BRIGHT, soft));          // brightness grain as fine as the dye clouds, colour grain softer: otherwise strong grain turns into coloured confetti
+    }
+    if (TEST == 1) { px[idx * 4] = floatBitsToUint(d.x); px[idx * 4 + 1] = floatBitsToUint(d.y); px[idx * 4 + 2] = floatBitsToUint(d.z); return; }
+    vec3 t = clamp((d + scanShift.xyz - look.x) * look.y, 0.0, 1.0) * (1.0 - 1.0 / look.z) + 0.5 / look.z;
+    // the table holds two prints one behind the other: natural in the front half, punchy in the back half
+    vec3 h = vec3(1.0, 1.0, 0.5), c = mix(textureLod(lookup, t * h, 0.0).xyz, textureLod(lookup, t * h + vec3(0, 0, 0.5), 0.0).xyz, grain.w); if (TEST == 2) { fine_[idx] = f16vec4(c, log2(dot(BRIGHT, vec3(film[idx].xyz)))); return; } float r = (float(pcg4d(uvec4(p, size.w, 5u)).x >> 8u) + 0.5) / 16777216.0 - 0.5;
+    uvec3 q = uvec3(clamp(c * 255.0 + 0.5 + r, 0.0, 255.0)); px[idx] = q.x | q.y << 8 | q.z << 16 | 0xff000000u;
+}

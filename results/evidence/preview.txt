@@ -1,0 +1,39 @@
+Small versions against the finished photo (engine/tests/check_preview.py), then the app's bridge tested on the PC (engine/host/studiotest.c). 29 December 2026, with the new glow and noise filter.
+pixel4a 1/2 size: colour difference median 0.72, 95% below 1.91, average shift L a b [-0.04 -0.15  0.39] | fine texture 1.20 times that of the finished photo shrunk
+pixel4a 1/4 size: colour difference median 0.80, 95% below 1.67, average shift L a b [ 0.07 -0.01 -0.01] | fine texture 1.16 times that of the finished photo shrunk
+pixel4a 1/8 size: colour difference median 1.15, 95% below 3.14, average shift L a b [ 0.34  0.02 -0.52] | fine texture 1.12 times that of the finished photo shrunk
+galaxys10 1/2 size: colour difference median 0.74, 95% below 1.68, average shift L a b [0.02 0.03 0.12] | fine texture 1.19 times that of the finished photo shrunk
+galaxys10 1/4 size: colour difference median 1.19, 95% below 2.37, average shift L a b [0.07 0.11 0.03] | fine texture 1.20 times that of the finished photo shrunk
+galaxys10 1/8 size: colour difference median 0.99, 95% below 2.13, average shift L a b [0.1  0.13 0.17] | fine texture 1.19 times that of the finished photo shrunk
+pixel4a:
+editor: opened in 83 ms, one slider step 3.9 ms (2016x1512)
+meter against the same exposure by hand: average difference 0.0000 levels (meter asks for +0.22 stops)
+viewfinder: one frame 10.5 ms (1008x756), burnt out 0.7/3.7/2.7 %, black 6.7 %, crisp 48.0 %
+viewfinder against the same photo opened from the file: average difference 0.0000 levels, largest 0
+  format 1.50: 4032x2688, 0.33 levels from the middle of the full picture
+  format 1.00: 3024x3024, 0.33 levels from the middle of the full picture
+  format 1.78: 4032x2256, 0.33 levels from the middle of the full picture
+  format 2.71: 4032x1488, 0.33 levels from the middle of the full picture
+  reported: cannot open engine/assets/stocks/nofilm.film
+  reported: unknown film ../x
+  reported: unknown film a_film_name_that_is_far_too_long
+  reported: file not found
+  reported: not a DNG file
+switched sizes and films, freed and reused the memory: fine
+thumbnail 504x378, 124 KB
+galaxys10:
+editor: opened in 54 ms, one slider step 4.0 ms (2016x1512)
+meter against the same exposure by hand: average difference 0.0000 levels (meter asks for +0.53 stops)
+viewfinder: one frame 9.0 ms (1008x756), burnt out 1.2/1.7/0.0 %, black 0.2 %, crisp 0.5 %
+viewfinder against the same photo opened from the file: average difference 0.0000 levels, largest 0
+  format 1.50: 4032x2688, 0.33 levels from the middle of the full picture
+  format 1.00: 3024x3024, 0.33 levels from the middle of the full picture
+  format 1.78: 4032x2256, 0.33 levels from the middle of the full picture
+  format 2.71: 4032x1488, 0.33 levels from the middle of the full picture
+  reported: cannot open engine/assets/stocks/nofilm.film
+  reported: unknown film ../x
+  reported: unknown film a_film_name_that_is_far_too_long
+  reported: file not found
+  reported: not a DNG file
+switched sizes and films, freed and reused the memory: fine
+thumbnail 504x378, 78 KB

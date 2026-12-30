@@ -1,0 +1,6 @@
+#version 460
+// Driver check: writes a known number into every 32-bit element.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0, std430) writeonly buffer Out { uint o[]; };
+layout(push_constant) uniform P { ivec2 size; };
+void main() { ivec2 g = ivec2(gl_GlobalInvocationID.xy); if (any(greaterThanEqual(g, size))) return; o[g.y * size.x + g.x] = uint(g.y * size.x + g.x) + 1u; }

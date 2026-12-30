@@ -1,0 +1,40 @@
+Where is the sky? 29 December 2026, 12 photos: our valley, forest and coffee pot, and nine from Google's HDR+ set (testdata/sky/SOURCE.txt).
+Judged in cells of 16 sensor pixels against outlines drawn by hand (engine/tests/sky_outlines.py): how much of the clearly blue sky gets coloured, and how much
+of the picture is coloured although it is clearly land.
+
+Read with care: the limits in our finder were set while looking at these same photos. On new photos it will do a little worse. A test with fresh photos is due.
+
+Compared with simpler ways (python engine/tests/evidence_sky.py), each judged by its worst photo:
+                               sky found, worst photo       wrongly coloured, worst photo      average of all wrong areas
+every blue cell, limit 0.12    100 % (valley)                24.32 % (glass)                     4.03 %
+every blue cell, limit 0.2       9 % (sunset)                17.96 % (glass)                     2.34 %
+every blue cell, limit 0.3       0 % (sunset)                 3.77 % (glass)                     0.56 %
+blue and bright, limit 0.2       0 % (sunset)                 3.04 % (interior)                  0.52 %
+colour at the top, no areas      0 % (branches)               1.71 % (glass)                     0.24 %
+flood from the top, step 0.1     0 % (branches)               1.44 % (glass)                     0.22 %
+flood from the top, step 0.2     0 % (branches)              19.51 % (glass)                     1.75 %
+flood from the top, step 0.3     0 % (branches)              23.74 % (glass)                     2.24 %
+ours                            95 % (church)                 0.26 % (branches)                  0.02 %
+
+Ours, photo by photo (python engine/tests/sky_eval.py):
+valley     sky coloured 100 %, strength  0.59 | wrongly coloured  0.00 % of the picture | blueness of the sky 0.31 .. 0.32 | 255x192 cells, sky 40.7 %, clouds 0.93 1.00 1.13, 13.0 ms, turn 1
+bridge     sky coloured  97 %, strength  0.38 | wrongly coloured  0.00 % of the picture | blueness of the sky 0.16 .. 0.32 | 252x189 cells, sky 58.9 %, clouds 0.87 1.00 1.12, 13.6 ms, turn 1
+church     sky coloured  95 %, strength  0.50 | wrongly coloured  0.00 % of the picture | blueness of the sky 0.30 .. 0.40 | 252x189 cells, sky 25.7 %, clouds 0.82 1.00 1.19, 12.2 ms, turn 1
+branches   sky coloured 100 %, strength  0.59 | wrongly coloured  0.26 % of the picture | blueness of the sky 0.38 .. 0.43 | 263x195 cells, sky 20.2 %, clouds 1.00 1.00 1.00, 12.5 ms, turn 1
+glass      sky coloured 100 %, strength  0.59 | wrongly coloured  0.00 % of the picture | blueness of the sky 0.28 .. 0.28 | 253x190 cells, sky 25.9 %, clouds 1.00 1.00 1.00, 13.5 ms, turn 1
+lake       sky coloured 100 %, strength  0.59 | wrongly coloured  0.00 % of the picture | blueness of the sky 0.44 .. 0.47 | 252x189 cells, sky 23.3 %, clouds 0.99 1.00 1.00, 13.2 ms, turn 6
+sunset     sky coloured 100 %, strength  0.26 | wrongly coloured  0.00 % of the picture | blueness of the sky 0.09 .. 0.17 | 252x189 cells, sky 20.9 %, clouds 0.95 1.00 0.92, 10.7 ms, turn 1
+grey       sky coloured     -, strength     - | wrongly coloured  0.00 % of the picture | blueness of the sky 0.14 .. 0.16 | 252x189 cells, sky 39.6 %, clouds 0.98 1.00 1.03, 10.9 ms, turn 1
+deadtree   sky coloured 100 %, strength  0.58 | wrongly coloured  0.03 % of the picture | blueness of the sky 0.42 .. 0.49 | 252x189 cells, sky 33.9 %, clouds 0.81 1.00 1.30, 11.5 ms, turn 1
+interior   sky coloured     -, strength     - | wrongly coloured  0.00 % of the picture | blueness of the sky - | 253x190 cells, sky 0.0 %, clouds 1.00 1.00 1.00, 2.3 ms, turn 6
+forest     sky coloured     -, strength     - | wrongly coloured  0.00 % of the picture | blueness of the sky - | 252x189 cells, sky 0.0 %, clouds 1.00 1.00 1.00, 2.5 ms, turn 1
+coffee pot sky coloured     -, strength     - | wrongly coloured  0.00 % of the picture | blueness of the sky - | 252x189 cells, sky 0.0 %, clouds 1.00 1.00 1.00, 2.3 ms, turn 6
+
+What made the difference, in the order it was found:
+  - an object is darker than the sky before it without being bluer; blue behind a cloud is darker too, but bluer      glass building 11 % -> 8 % wrong
+  - only patches that match the largest one in brightness and blue belong to the sky                                    glass building 8 % -> 0 %, branches 0 -> 100 % found
+  - white is measured on the clouds; the camera's own white was up to 18 % off in blue and tinted them lavender
+  - sky behind a cable is compared with the sky 3 to 5 cells away on the other side                                     bridge 80 % -> 96 % found
+  - along bluish hills and walls brightness decides, not colour                                                         no more coloured line on ridges
+Time on the PC: 11 ms per photo with 16-pixel cells, 2.5 ms with the 32-pixel cells of the viewfinder. Reading the graphics chip's memory instead of ordinary
+memory had made it 900 ms.

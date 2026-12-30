@@ -1,0 +1,13 @@
+# Scripts run in bash and on the phone: always plain line ends, whatever Windows prefers
+* text=auto eol=lf
+*.bat text eol=crlf
+*.jpg binary
+*.png binary
+*.pdf binary
+*.npz binary
+*.jar binary
+*.spv binary
+*.bin binary
+*.icc binary
+*.film binary
+/engine/assets/** -text

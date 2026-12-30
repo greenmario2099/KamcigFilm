@@ -1,0 +1,8 @@
+[halation] error of the glow, as a share of its brightest point (mean / worst)
+  1/4 size, smooth enlargement: 0.05% / 0.9%, kernel reads per pixel 612.6, kinks x0.5
+  1/4 size, linear enlargement: 0.04% / 0.7%, kernel reads per pixel 612.6, kinks x1.0
+  1/8 size, smooth enlargement: 0.19% / 3.7%, kernel reads per pixel 40.6, kinks x0.3
+  1/8 size, linear enlargement: 0.13% / 3.1%, kernel reads per pixel 40.6, kinks x1.3
+  1/16 size, smooth enlargement: 0.86% / 14.1%, kernel reads per pixel 2.8, kinks x0.1
+  1/16 size, linear enlargement: 0.64% / 11.3%, kernel reads per pixel 2.8, kinks x1.0
+  a gaussian glow, as most film filters use: even the best width (220 um) puts 17% of the light in the wrong place

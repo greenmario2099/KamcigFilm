@@ -1,0 +1,39 @@
+#version 460
+// Step 7: light spreads inside each layer (9x9, weights fitted to Kodak's sharpness curve) and halation is added.
+#extension GL_GOOGLE_include_directive : enable
+#include "common.glsl"
+#include "params.glsl"
+#ifndef GX
+#define GX 16
+#endif
+#ifndef GY
+#define GY 16
+#endif
+layout(local_size_x = GX, local_size_y = GY) in;
+layout(set = 0, binding = 1, std430) readonly buffer In { f16vec4 light[]; };
+layout(set = 0, binding = 2, std430) readonly buffer Ha { vec4 halo[]; };
+layout(set = 0, binding = 3, std430) writeonly buffer Out { f16vec4 film[]; };
+#define V3 f16vec3          // half precision: same result to 4 digits, less memory traffic
+const int A = 4, SX = GX + 2 * A, SY = GY + 2 * A;
+shared f16vec3 s[SX * SY];
+shared f16vec3 mid[2 * GX * SY];                     // after the across pass, one value per pair
+vec3 haloAt(vec2 p) {                                // linear enlargement; measured to be closer to the exact glow than smoother curves
+    ivec2 n = (size.xy + GLOW_CELL - 1) / GLOW_CELL; vec2 q = (p + 0.5) / float(GLOW_CELL) - 0.5, f = fract(q); ivec2 a = ivec2(floor(q)), b = clamp(a + 1, ivec2(0), n - 1); a = clamp(a, ivec2(0), n - 1);
+    return mix(mix(halo[a.y * n.x + a.x].xyz, halo[a.y * n.x + b.x].xyz, f.x), mix(halo[b.y * n.x + a.x].xyz, halo[b.y * n.x + b.x].xyz, f.x), f.y);
+}
+void main() {
+    ivec2 base = ivec2(gl_WorkGroupID.xy) * ivec2(GX, GY); int me = int(gl_LocalInvocationIndex), all_ = GX * GY;
+    for (int i = me; i < SX * SY; i += all_) { ivec2 p = clamp(base + ivec2(i % SX, i / SX) - A, ivec2(0), size.xy - 1); s[i] = f16vec3(toFilm(vec4(light[p.y * size.x + p.x]))); }
+    barrier();
+    for (int i = me; i < GX * SY; i += all_) {
+        int o = i / GX * SX + i % GX + A; V3 c = V3(s[o]), a = V3(across[0].xyz) * c, b = V3(across[5].xyz) * c;
+        for (int k = 1; k <= 4; ++k) { V3 t = V3(s[o - k]) + V3(s[o + k]); a += V3(across[k].xyz) * t; b += V3(across[5 + k].xyz) * t; }
+        mid[2 * i] = f16vec3(a); mid[2 * i + 1] = f16vec3(b);
+    }
+    barrier();
+    ivec2 l = ivec2(gl_LocalInvocationID.xy), p = base + l; if (any(greaterThanEqual(p, size.xy))) return;
+    int o = 2 * ((l.y + A) * GX + l.x); V3 h = V3(down[0].xyz) * V3(mid[o]) + V3(down[5].xyz) * V3(mid[o + 1]);
+    for (int k = 1; k <= 4; ++k) { int d = 2 * GX * k; h += V3(down[k].xyz) * (V3(mid[o - d]) + V3(mid[o + d])) + V3(down[5 + k].xyz) * (V3(mid[o - d + 1]) + V3(mid[o + d + 1])); }
+    vec3 e = vec3(h); if (glow.x + glow.y + glow.z > 0.0) e = (e + glow.xyz * haloAt(vec2(p))) / (1.0 + glow.xyz);      // flat areas keep their published balance
+    film[p.y * size.x + p.x] = f16vec4(max(e, vec3(1e-4)), 0);
+}

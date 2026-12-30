@@ -1,0 +1,31 @@
+#version 460
+// Step 6, second half: adds the row sums up along the columns. The pattern comes with the film, one for each layer (see film/build_assets.py).
+#extension GL_GOOGLE_include_directive : enable
+#include "common.glsl"
+#include "params.glsl"
+#ifndef GX
+#define GX 1
+#endif
+#ifndef GY
+#define GY 64
+#endif
+layout(local_size_x = GX, local_size_y = GY) in;
+layout(set = 0, binding = 1, std430) readonly buffer In { f16vec4 rows[]; };
+layout(set = 0, binding = 2, std140) uniform K { vec4 weight[2 * PAIRS * (REACH + 1)]; };
+layout(set = 0, binding = 3, std430) writeonly buffer Out { vec4 halo[]; };
+vec4 column(ivec2 g, ivec2 n, int from) {
+    vec4 s = vec4(0); int c = from + g.x * n.y * PAIRS;
+    for (int d = -REACH; d <= REACH; ++d) {
+        int y = g.y + d, q = clamp(y, 0, n.y - 1), o = c + q * PAIRS, w = PAIRS * (REACH + 1) + abs(d); vec4 t = vec4(0); for (int k = 0; k < PAIRS; ++k) t += weight[w + k * (REACH + 1)] * vec4(rows[o + k]);
+        s += y != q ? t * (1.0 - burnt.w) : t;
+    }
+    return max(s / HALF_SCALE, vec4(0));     // the shortened sum can end up a hair below zero in the dark
+}
+void main() {
+    ivec2 n = (size.xy + GLOW_CELL - 1) / GLOW_CELL, g = ivec2(gl_GlobalInvocationID.xy); if (any(greaterThanEqual(g, n))) return;
+    vec4 s = column(g, n, 0); float k = 1.0 - min(s.w, 1.0); k *= k; k *= k;
+    // The smaller the burnt-out area, the more likely it is a lamp and not the sky. Lamps are brighter than the sensor could record,
+    // so they glow more; a wide bright sky glows less, or tree trunks in front of it turn orange. How much is up to the film.
+    s.xyz *= 1.0 - cloud[2].w * (1.0 - k); if (glow.w > 0.0) s.xyz += glow.w * k * column(g, n, n.x * n.y * PAIRS).xyz;
+    halo[g.y * n.x + g.x] = vec4(s.xyz, 0);
+}

@@ -1,0 +1,45 @@
+#version 460
+// Between the photo and the film, only when a filter sits in front of the lens: a polariser, stretched plastic behind which a polariser follows, or a
+// two-colour polariser. film/optics.py explains the rule: all light S0 through one matrix, its polarised part (S1, S2) turned by the filter's angle
+// through another; plastic weakens or reverses that part differently for every colour, which makes the rainbow.
+#extension GL_GOOGLE_include_directive : enable
+#include "common.glsl"
+#include "params.glsl"
+#ifndef G
+#define G 16
+#endif
+layout(local_size_x = G, local_size_y = G) in;
+layout(set = 0, binding = 1, std430) readonly buffer In { f16vec4 light[]; };
+// Three values per cell. Estimated: colour of the plain sky there, polarised share of sky light | the matt level below shine, polarised share of shine,
+// brush (-1 .. 1), share of sky light in the whole cell | beside bluish land: brightness, compared with the sky's, that divides the two.
+layout(set = 0, binding = 2, std430) readonly buffer Map { vec4 map_[]; };
+layout(set = 0, binding = 2, std430) readonly buffer Bits { uvec2 bits[]; };       // the measured map: six signed bytes per cell, then how sure they are
+layout(set = 0, binding = 3) uniform sampler2D rainbow;
+layout(set = 0, binding = 4, std430) writeonly buffer Out { f16vec4 front[]; };
+const float DELAY = 4800.0, STEPS = 768.0;
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy); if (any(greaterThanEqual(p, size.xy))) return;
+    int o = p.y * size.x + p.x; vec4 l = vec4(light[o]); vec3 c = max(l.xyz, vec3(0)), s0 = c, s1, s2 = vec3(0);
+    vec2 at = vec2(p) + 0.5, q = at * filterMap.zw + filterMap.xy - 0.5, f = fract(q); ivec2 n = filterGrid.xy, a = ivec2(floor(q)), b = clamp(a + 1, ivec2(0), n - 1); a = clamp(a, ivec2(0), n - 1);
+    ivec4 i = ivec4(a.y * n.x + a.x, a.y * n.x + b.x, b.y * n.x + a.x, b.y * n.x + b.x);
+    if (filterGrid.z == 1) {
+        // Measured: S1 / S0 and S2 / S0 of the four nearest cells. A cell counts more if the photo has this pixel's colour there, so that sky does not mix with roof.
+        vec4 g = vec4((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y) + 1e-3; ivec2 at4[4] = ivec2[](a, ivec2(b.x, a.y), ivec2(a.x, b.y), b); vec3 lc = log2(c + 0.004), u = vec3(0), v = vec3(0);
+        if (filterMap.z < 0.6) for (int k = 0; k < 4; ++k) { ivec2 t = clamp(ivec2((vec2(at4[k]) + 0.5 - filterMap.xy) / filterMap.zw), ivec2(0), size.xy - 1); vec3 d = lc - log2(max(vec3(light[t.y * size.x + t.x].xyz), vec3(0)) + 0.004); g[k] /= 0.02 + dot(d, d); }
+        float sum = 0.0; for (int k = 0; k < 4; ++k) { vec4 x = unpackSnorm4x8(bits[i[k]].x), y = unpackSnorm4x8(bits[i[k]].y); u += g[k] * x.xyz; v += g[k] * vec3(x.w, y.xy); sum += g[k]; } u /= sum; v /= sum;
+        s0 = c / max(1.0 + u * filterBase.x + v * filterBase.y, vec3(0.15)); s1 = clamp(u * filterTurn.z, -0.98, 0.98) * s0; s2 = clamp(v * filterTurn.z, -0.98, 0.98) * s0;
+    } else {
+        i *= 3; vec4 u = mix(mix(map_[i.x], map_[i.y], f.x), mix(map_[i.z], map_[i.w], f.x), f.y), v = mix(mix(map_[i.x + 1], map_[i.y + 1], f.x), mix(map_[i.z + 1], map_[i.w + 1], f.x), f.y);
+        // How much of this pixel's light is plain sky? Its colour is split into "sky" and "white as the clouds": clouds, branches and roofs hold little of the
+        // sky's colour. Small deviations from the cell are the sensor's noise and are ignored, or the sky would turn blotchy.
+        vec3 k = u.xyz, white = filterWhite.xyz; float kb = dot(k, white), cb = dot(c, white), e = 0.00083 * kb * kb; vec3 kc = k - kb * white;
+        float share = clamp((dot(c, kc) + e * min(cb / max(kb, 1e-6), 1.0)) / (dot(kc, kc) + e + 1e-12), 0.0, 1.0), d = share - v.w; share = v.w + sign(d) * max(abs(d) - 0.06, 0.0);
+        float land = mix(mix(map_[i.x + 2].x, map_[i.y + 2].x, f.x), mix(map_[i.z + 2].x, map_[i.w + 2].x, f.x), f.y); if (land > 0.0) share *= smoothstep(0.88 * land, 1.12 * land, cb / max(kb, 1e-6));
+        s1 = min(share * smoothstep(0.2, 0.65, share) * u.w * k, 0.97 * c) + max(min(c.x, min(c.y, c.z)) - v.x, 0.0) * v.y;
+        s1 = v.z < 0.0 ? s1 * (1.0 + v.z) : mix(s1, max(s1, 0.75 * c), v.z); s1 = -min(s1 * filterTurn.z, 0.97 * c);      // minus: at angle 0 the filter blocks it
+    }
+    vec3 t = s1 * filterTurn.x + s2 * filterTurn.y, k = vec3(1); vec2 w = at * filterPlace.zw + filterPlace.xy;
+    if (filterTurn.w > 0.0) { float d = dot(filterDelay[0], vec4(1.0, w, w.x * w.x)) + dot(filterDelay[1].xy, vec2(w.x * w.y, w.y * w.y)); k = textureLod(rainbow, vec2(clamp(d / DELAY, 0.0, 1.0) * (1.0 - 1.0 / STEPS) + 0.5 / STEPS, 0.5), 0.0).xyz; }
+    vec3 r = vec3(dot(filterAll[0].xyz, s0), dot(filterAll[1].xyz, s0), dot(filterAll[2].xyz, s0)) + k * vec3(dot(filterPart[0].xyz, t), dot(filterPart[1].xyz, t), dot(filterPart[2].xyz, t));
+    front[o] = f16vec4(max(r, vec3(0)), l.w + 2.0 * step(0.97, c.y));
+}

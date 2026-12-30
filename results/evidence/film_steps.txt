@@ -1,0 +1,2 @@
+[film steps against the exact calculation] light: mean error 0.0019 stops, 99% below 0.013 | dye density: mean error 0.0027, 99% below 0.0135 (one pixel of grain: about .038)
+[inhibitor map] density error against a full-size 20 um blur: 1/2 size 0.0074  1/4 size 0.0027  1/8 size 0.0090  1/16 size 0.0205  | no coupler spread at all 0.0114

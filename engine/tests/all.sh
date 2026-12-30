@@ -1,0 +1,18 @@
+#!/bin/bash
+# Every engine check that needs no phone, at low priority. Two lanes: checks that use the graphics chip one after another (they share files), beside them those that only need the processor.
+# Not more at once: this PC overheated when four heavy tests ran side by side. A summary per check; one that prints nothing counts as failed; the full output is in build/all/. Continue an interrupted run by starting it again; "new" begins from scratch.
+cd "$(dirname "$0")/.."; export PATH=$PATH:/c/cygwin/bin; O=build/all; [ "$1" = new ] && rm -rf $O; mkdir -p $O build/filt/st
+# pictures of earlier versions that must come out exactly the same; after an intended change look at the differences, then "all.sh reference" stores new ones
+REF=("pixel4a twilight640 kelvin=3200 mood=1" "galaxys10 night500" "pixel6pro day250 filter=2 turn=30" "chart redscale" "pixel4a portra400 bin=2"); ref() { echo "$*" | tr ' =' '_-'; }; T=../results/reference
+if [ "$1" = reference ]; then mkdir -p $T; for l in "${REF[@]}"; do set -- $l; ./build/filmcli.exe assets ../testdata/$1/$1.dng $T/$(ref $l).jpg $2 quality=97 ${*:3} >/dev/null && echo "stored $(ref $l)"; done; exit; fi
+one() { local n=$1; shift; [ -f $O/$n.ok ] && return; nice -n 15 "$@" > $O/$n.txt 2>&1; local e=$?; if [ $e = 0 ] && [ -s $O/$n.txt ] && ! grep -qE "FAILED|Traceback|assertion" $O/$n.txt; then touch $O/$n.ok; echo "ok   $n: $(tail -1 $O/$n.txt | cut -c1-150)"; else echo "BAD  $n (exit $e): $(tail -2 $O/$n.txt | tr '\n' ' ' | cut -c1-300)"; fi; }
+processor() { one check_align python tests/check_align.py; one check_night python tests/night_sim.py church; one check_bridge python tests/check_bridge.py; one check_hot_merge python tests/check_hot_merge.py; one evidence_sky python tests/evidence_sky.py; for s in 1 2; do one fuzz_$s ./build/dngfuzz.exe ../testdata/pixel4a/pixel4a.dng seed=$s; done; }
+processor &
+for t in check_film check_front check_calm check_hot check_linear check_tiff check_jpeg check_ljpeg; do one $t python tests/$t.py; done; one check_filter python tests/check_filter.py all; one check_driver ./build/checktest.exe assets; one check_old_driver env FILM_VULKAN=1 ./build/checktest.exe assets; one check_finer ./build/finertest.exe assets ../testdata/long30s/long30s.dng $O/finer.dng; rm -f $O/finer.dng; one check_black python tests/check_black.py; one check_bands python tests/check_bands.py; one check_redscale python tests/check_redscale.py
+for p in pixel4a/pixel4a galaxys10/galaxys10 pixel6pro/pixel6pro sky/church/church; do one studio_$(basename $p) ./build/studiotest.exe assets ../testdata/$p.dng build/filt/st; done
+same() { local bad=0 l; while read -r l; do set -- $l; ./build/filmcli.exe assets ../testdata/$1/$1.dng $O/same.jpg $2 quality=97 ${*:3} >/dev/null; cmp -s $O/same.jpg $T/$(ref $l).jpg && echo "$l: unchanged" || { echo "$l: FAILED, differs from the stored picture"; bad=1; }; done < $O/list; return $bad; }
+printf '%s\n' "${REF[@]}" > $O/list; export -f same ref; export O T; one unchanged bash -c same
+for n in pixel4a galaxys10 chart; do [ -f $O/check_twilight.ok ] || ./build/filmcli.exe assets ../testdata/$n/$n.dng $O/$n.jpg twilight640 quality=97 kelvin=3200 mood=1 >/dev/null; done
+one check_twilight python tests/check_twilight.py $O/ pixel4a galaxys10 chart      # not pixel6pro: its colour tags are faulty, AaronFilm believes them and we do not (film_colour in DECISIONS.md)
+small() { local n b; for n in pixel4a galaxys10; do for b in 1 2 4 8; do ./build/filmcli.exe assets ../testdata/$n/$n.dng $O/${n}_$b.jpg twilight640 bin=$b quality=98 >/dev/null || return 1; done; done; python tests/check_preview.py $O pixel4a galaxys10; }; export -f small; one check_preview bash -c small
+wait      # for the other lane

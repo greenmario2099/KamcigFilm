@@ -1,0 +1,14 @@
+[clipped highlights] error in the damaged areas: colour (stops between channels) / brightness (stops). Lower is better
+                                              pixel4a      pixel6pro      galaxys10         church           lake         sunset         bridge           glow
+                                                2.5 %          1.1 %          1.8 %          1.2 %          2.4 %          0.6 %          0.5 %         40.5 %
+  untouched                             0.211 / 0.315  0.174 / 0.227  0.064 / 0.061  0.075 / 0.070  0.093 / 0.084  0.076 / 0.066  0.020 / 0.019  0.312 / 0.537    photos on average 0.102 / 0.120
+  cut all to the lowest limit           0.242 / 0.487  0.092 / 0.421  0.072 / 0.131  0.075 / 0.128  0.071 / 0.152  0.228 / 0.169  0.049 / 0.057  0.142 / 0.832    photos on average 0.118 / 0.221
+  up to version 0.3                     0.173 / 0.209  0.050 / 0.063  0.038 / 0.032  0.046 / 0.035  0.050 / 0.034  0.076 / 0.066  0.012 / 0.009  0.102 / 0.207    photos on average 0.064 / 0.064
+  other colours + offset (darktable)    0.162 / 0.178  0.039 / 0.066  0.034 / 0.027  0.042 / 0.028  0.048 / 0.033  0.076 / 0.066  0.010 / 0.008  0.089 / 0.245    photos on average 0.059 / 0.058
+  colour of the whole photo's lights    0.167 / 0.144  0.086 / 0.083  0.035 / 0.028  0.052 / 0.036  0.047 / 0.030  0.107 / 0.045  0.012 / 0.009  0.096 / 0.170    photos on average 0.072 / 0.054
+  colour of the light nearby (new)      0.157 / 0.146  0.068 / 0.060  0.033 / 0.026  0.043 / 0.028  0.048 / 0.031  0.065 / 0.057  0.012 / 0.009  0.018 / 0.104    photos on average 0.061 / 0.051
+
+Photos: unclipped parts are clipped on purpose at the brightness that 3 % of them exceed. Glow: three lamps in warm, neutral and bluish light (glow_scene.py).
+What was tried for the new way and hardly mattered: which brightness counts as "beside" (35-85 % up to 80-96 % of the limit), cell size (8 or 16 pixels), starting the
+repair earlier (from 70, 80 or 85 % instead of 92 %). What mattered: leaving out edges. In a real photo (coffee pot) single spots turned orange, because at the
+edge of a dark bar the four pixels of a group see different things; their two greens give it away.

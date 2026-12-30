@@ -1,0 +1,1 @@
+[lossless RAW decoder] 84 files, every sample checked: 84 exact, 0 wrong

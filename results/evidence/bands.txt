@@ -1,0 +1,26 @@
+Bands in smooth light, 29 December 2026 (engine/tests/check_bands.py). The scene has no edge anywhere: light falls off evenly around three lamps, from two stops beyond
+the sensor's limit to deep shadow. Measured is how much the colour changes (Lab units, 1 = just visible) per stop of light. A film's own contrast is 20 to 60.
+
+Found because Twilight showed "heavy banding" on the phone. Version 0.3, 99 % of the picture below / steepest point:
+  Twilight 640T 261 / 889     Night 500T 163 / 337     Daylight 250D 177 / 611     Portra 400 158 / 639     Ektar 100 161 / 684     Gold 200 154 / 593
+Version 0.4:
+ok  cine500      colour changes by less than  49.1 per stop in 99 % of the picture,  139.2 at the steepest point (+0.3 stops from clipping)
+ok  day250       colour changes by less than  55.8 per stop in 99 % of the picture,  165.8 at the steepest point (+0.4 stops from clipping)
+ok  day50        colour changes by less than  54.2 per stop in 99 % of the picture,  146.6 at the steepest point (+0.4 stops from clipping)
+ok  ektar100     colour changes by less than  54.6 per stop in 99 % of the picture,  120.6 at the steepest point (+0.4 stops from clipping)
+ok  fuji200      colour changes by less than  54.7 per stop in 99 % of the picture,  100.5 at the steepest point (+0.9 stops from clipping)
+ok  fuji400h     colour changes by less than  52.5 per stop in 99 % of the picture,  136.1 at the steepest point (+0.4 stops from clipping)
+ok  gold200      colour changes by less than  52.0 per stop in 99 % of the picture,  136.7 at the steepest point (+0.4 stops from clipping)
+ok  inverse500   colour changes by less than  39.9 per stop in 99 % of the picture,   92.7 at the steepest point (+0.9 stops from clipping)
+ok  mono400      colour changes by less than  22.9 per stop in 99 % of the picture,   28.3 at the steepest point (-2.3 stops from clipping)
+ok  night500     colour changes by less than  49.0 per stop in 99 % of the picture,  133.9 at the steepest point (+0.3 stops from clipping)
+ok  plain        colour changes by less than  40.1 per stop in 99 % of the picture,   99.8 at the steepest point (+0.8 stops from clipping)
+ok  portra160    colour changes by less than  51.7 per stop in 99 % of the picture,  118.7 at the steepest point (+0.4 stops from clipping)
+ok  portra400    colour changes by less than  52.7 per stop in 99 % of the picture,  126.1 at the steepest point (+0.4 stops from clipping)
+ok  portra800    colour changes by less than  51.6 per stop in 99 % of the picture,  127.4 at the steepest point (+0.4 stops from clipping)
+ok  redscale     colour changes by less than  49.6 per stop in 99 % of the picture,   99.5 at the steepest point (+0.9 stops from clipping)
+ok  twilight640  colour changes by less than  53.8 per stop in 99 % of the picture,  116.3 at the steepest point (+0.9 stops from clipping)
+
+How wide Twilight's way into burnt-out light has to be (steepest point): from 96 % of the sensor's limit 889, from 80 % 210, from 70 % 140, from 60 % 106, from 50 % 110;
+evenly in stops over the last stop 116, with 99 % of the picture below 54. Far from burnt-out light nothing changed: five films, two photos, not one pixel different.
+Pictures: results/fixes/version_0.4.jpg

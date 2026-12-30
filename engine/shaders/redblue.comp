@@ -1,0 +1,41 @@
+#version 460
+// Step 3: the missing colour at red and blue pixels, interpolated along the smoother diagonal (RCD step 4.2).
+#extension GL_GOOGLE_include_directive : enable
+#include "common.glsl"
+#include "params.glsl"
+#ifndef G
+#define G 32
+#endif
+layout(local_size_x = G, local_size_y = G) in;
+layout(set = 0, binding = 1, std430) readonly buffer In { float16_t bayer[]; };
+layout(set = 0, binding = 2, std430) readonly buffer Gd { f16vec2 gd[]; };
+layout(set = 0, binding = 3, std430) writeonly buffer Out { float16_t other[]; };
+const int A = 5, N = G + 2 * A, B = 2, NG = G + 2 * B, K = G + 2;
+shared float v[N * N];
+shared float g[NG * NG];
+shared float dir[K * K];
+ivec2 mirror(ivec2 p) { p = abs(p); return p - 2 * max(p - (size.xy - 1), ivec2(0)); }
+float sq(float x) { return x * x; }
+float high(int o, int s) { return sq(v[o - 3 * s] - v[o - s] - v[o + s] + v[o + 3 * s] - 3.0 * (v[o - 2 * s] + v[o + 2 * s]) + 6.0 * v[o]); }
+void main() {
+    ivec2 base = ivec2(gl_WorkGroupID.xy) * G; int me = int(gl_LocalInvocationIndex), all_ = G * G;
+    for (int i = me; i < N * N; i += all_) { ivec2 p = mirror(base + ivec2(i % N, i / N) - A); v[i] = float(bayer[p.y * size.x + p.x]); }
+    for (int i = me; i < NG * NG; i += all_) { ivec2 p = mirror(base + ivec2(i % NG, i / NG) - B); g[i] = float(gd[p.y * size.x + p.x].x); }
+    barrier();
+    const int P = N + 1, Q = N - 1;
+    for (int i = me; i < K * K; i += all_) {
+        ivec2 l = ivec2(i % K, i / K) - 1, p = base + l; if ((size.z >> (2 * ((p.y & 1) * 2 + (p.x & 1))) & 3) == 1) { dir[i] = 0.5; continue; }
+        int o = (l.y + A) * N + l.x + A; float a = max(1e-10, high(o - P, P) + high(o, P) + high(o + P, P)), b = max(1e-10, high(o - Q, Q) + high(o, Q) + high(o + Q, Q)); dir[i] = a / (a + b);
+    }
+    barrier();
+    ivec2 l = ivec2(gl_LocalInvocationID.xy), p = base + l; if (any(greaterThanEqual(p, size.xy))) return;
+    float r = 0.0;
+    if ((size.z >> (2 * ((p.y & 1) * 2 + (p.x & 1))) & 3) != 1) {
+        int d = (l.y + 1) * K + l.x + 1, o = (l.y + A) * N + l.x + A, k = (l.y + B) * NG + l.x + B;
+        float c = dir[d], n = 0.25 * (dir[d - K - 1] + dir[d - K + 1] + dir[d + K - 1] + dir[d + K + 1]); c = abs(0.5 - c) < abs(0.5 - n) ? n : c;
+        vec4 e, f; const int s[4] = int[](-P, P, -Q, Q), t[4] = int[](-NG - 1, NG + 1, -NG + 1, NG - 1);
+        for (int i = 0; i < 4; ++i) { e[i] = 1e-5 + abs(v[o + s[i]] - v[o - s[i]]) + abs(v[o + s[i]] - v[o + 3 * s[i]]) + abs(g[k] - g[k + 2 * t[i]]); f[i] = v[o + s[i]] - g[k + t[i]]; }
+        r = g[k] + mix((e.x * f.y + e.y * f.x) / (e.x + e.y), (e.z * f.w + e.w * f.z) / (e.z + e.w), c);
+    }
+    other[p.y * size.x + p.x] = float16_t(max(r, 0.0));
+}

@@ -1,0 +1,40 @@
+#version 460
+// Step 4: red and blue at green pixels (RCD step 4.3). The result is clean camera colour, kept so that later edits skip steps 1-4.
+// The fourth value says how far a pixel is on its last stop before every colour hits the sensor's limit, 0 to 1 (`ending` in repair.glsl).
+#extension GL_GOOGLE_include_directive : enable
+#include "common.glsl"
+#include "params.glsl"
+#ifndef G
+#define G 16
+#endif
+layout(local_size_x = G, local_size_y = G) in;
+layout(set = 0, binding = 1, std430) readonly buffer In { float16_t bayer[]; };
+layout(set = 0, binding = 2, std430) readonly buffer Gd { f16vec2 gd[]; };
+layout(set = 0, binding = 3, std430) readonly buffer Ot { float16_t other[]; };
+layout(set = 0, binding = 4, std430) writeonly buffer Out { f16vec4 light[]; };
+layout(set = 0, binding = 5) uniform sampler2D shading;
+const int A = 3, N = G + 2 * A;
+shared vec3 s[N * N];                              // red, green, blue; red and blue are only valid off green pixels
+ivec2 mirror(ivec2 p) { p = abs(p); return p - 2 * max(p - (size.xy - 1), ivec2(0)); }
+int colour(ivec2 p) { return size.z >> (2 * ((p.y & 1) * 2 + (p.x & 1))) & 3; }
+void main() {
+    ivec2 base = ivec2(gl_WorkGroupID.xy) * G;
+    for (int i = int(gl_LocalInvocationIndex); i < N * N; i += G * G) {
+        ivec2 p = mirror(base + ivec2(i % N, i / N) - A); int k = p.y * size.x + p.x, c = colour(p); float n = float(bayer[k]), o = float(other[k]);
+        s[i] = vec3(c == 0 ? n : o, float(gd[k].x), c == 2 ? n : o);
+    }
+    barrier();
+    ivec2 l = ivec2(gl_LocalInvocationID.xy), p = base + l; if (any(greaterThanEqual(p, size.xy))) return;
+    int o = (l.y + A) * N + l.x + A, k = p.y * size.x + p.x; vec3 c = s[o];
+    if (colour(p) == 1) {
+        const int d[4] = int[](-N, N, -1, 1); vec4 ge; vec2 e[4], f[4];
+        for (int i = 0; i < 4; ++i) {
+            vec3 a = s[o + d[i]]; e[i] = 1e-5 + abs(c.y - s[o + 2 * d[i]].y) + abs(a.xz - s[o - d[i]].xz) + abs(a.xz - s[o + 3 * d[i]].xz); f[i] = a.xz - a.yy;
+        }
+        c.xz = c.yy + mix((e[0] * f[1] + e[1] * f[0]) / (e[0] + e[1]), (e[2] * f[3] + e[3] * f[2]) / (e[2] + e[3]), float(gd[k].y));
+    }
+    c -= cam2exp[0].w;                                       // see the end of raw.comp
+    vec4 gain = textureLod(shading, (vec2(p / 2) * 2.0 + 0.5) / vec2(size.xy) * gainMap.zw + gainMap.xy, 0.0); vec3 top = vec3(0), n = vec3(0);
+    for (int i = 0; i < 4; ++i) { int q = size.z >> (2 * i) & 3; top[q] += clipAt[i] * gain[i]; n[q] += 1.0; }
+    vec3 r = c * n / top; light[k] = f16vec4(c, smoothstep(-1.0, 0.0, log2(max(min(r.x, min(r.y, r.z)), 1e-6))));
+}

@@ -1,0 +1,121 @@
+#version 460
+// Count-based development: one developed-crystal count per size class per pixel,
+// spread by the dye-cloud kernel, then read by the scanner.
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#extension GL_EXT_shader_16bit_storage : require
+
+layout(constant_id = 0) const int GX = 32;
+layout(constant_id = 1) const int GY = 32;
+layout(constant_id = 2) const int R = 1;            // kernel radius, 1 or 2
+layout(constant_id = 3) const int FLOAT_OUT = 0;    // 1 = raw transmittance for tests
+layout(constant_id = 4) const int SS = 1;           // cells per pixel side; GX, GY must divide by it
+layout(local_size_x_id = 0, local_size_y_id = 1) in;
+
+layout(set = 0, binding = 0, std430) readonly buffer In { f16vec4 expo[]; };   // log2 exposure
+layout(set = 0, binding = 1, std430) writeonly buffer Out { uint px[]; };
+layout(set = 0, binding = 2) uniform sampler2D lut;
+layout(set = 0, binding = 3, std140) uniform Stock {
+    vec4 range;        // lo, 1/(hi-lo), lut width, 1/dye scale
+    vec4 taps;         // centre, +-1, +-2
+    vec4 spill;        // how the average dye spreads: centre, +-1, +-2
+};
+layout(push_constant) uniform Push { ivec2 origin; ivec2 size; uint seed; } pc;
+
+const int SX = GX + 2 * R, SY = GY + 2 * R;
+shared vec3 dye[SX * SY];
+shared vec3 avg[SX * SY];      // expected dye, so edges spread like real clouds
+shared vec3 trans[GX * GY];
+
+uvec4 pcg4d(uvec4 v) {
+    v = v * 1664525u + 1013904223u;
+    v.x += v.y * v.w; v.y += v.z * v.x; v.z += v.x * v.y; v.w += v.y * v.z;
+    v ^= v >> 16u;
+    v.x += v.y * v.w; v.y += v.z * v.x; v.z += v.x * v.y; v.w += v.y * v.z;
+    return v;
+}
+vec4 unit(uvec4 h) { return (vec4(h >> 8u) + 0.5) * (1.0 / 16777216.0); }
+vec4 normals(vec4 u) {
+    vec2 r = sqrt(-2.0 * log(u.xz)), t = 6.28318530718 * u.yw;
+    return vec4(r.x * cos(t.x), r.x * sin(t.x), r.y * cos(t.y), r.y * sin(t.y));
+}
+float smallPoisson(float mu, float u) {              // exact, only used for sparse areas
+    float p = exp(-mu), c = p, k = 0.0;
+    while (u > c && k < 40.0) { k += 1.0; p *= mu / k; c += p; }
+    return k;
+}
+vec3 counts(vec3 mu, vec3 z, uvec4 key) {
+    vec3 n = floor(mu + sqrt(max(mu - 1.0 / 12.0, vec3(0))) * z + (z * z - 1.0) / 6.0 + 0.5);
+    n = max(n, vec3(0));
+    if (any(lessThan(mu, vec3(10.0)))) {             // needs its own random numbers, not those behind z
+        vec3 u = unit(pcg4d(key)).xyz;
+        if (mu.x < 10.0) n.x = smallPoisson(mu.x, u.x);
+        if (mu.y < 10.0) n.y = smallPoisson(mu.y, u.y);
+        if (mu.z < 10.0) n.z = smallPoisson(mu.z, u.z);
+    }
+    return n;
+}
+float lutU(float e) {
+    float t = clamp((e - range.x) * range.y, 0.0, 1.0);
+    return (t * (range.z - 1.0) + 0.5) / range.z;
+}
+vec4 row(float u, int r) { return textureLod(lut, vec2(u, (float(r) + 0.5) / 9.0), 0.0); }
+
+vec2 layerDye(ivec2 p, float e, int c) {      // (dye present, expected dye)
+    float u = lutU(e);
+    vec4 q = unit(pcg4d(uvec4(p, pc.seed, c)));
+    vec4 z = normals(q);
+    vec3 mu = row(u, 3 * c).xyz, m1 = row(u, 3 * c + 1).xyz;
+    vec3 n = counts(mu, z.xyz, uvec4(p, pc.seed, c + 16));
+    return vec2(dot(n, m1) + sqrt(dot(n, row(u, 3 * c + 2).xyz)) * z.w, dot(mu, m1));
+}
+ivec2 clampPx(ivec2 p) { return clamp(p, ivec2(0), pc.size - 1); }
+
+vec3 expoAt(ivec2 cell) {
+    ivec2 p = clampPx(cell / SS);
+    return vec3(expo[p.y * pc.size.x + p.x].xyz);
+}
+
+void main() {
+    // All cell coordinates are offset by SS*4 so the apron never goes negative.
+    const int OFF = SS * 4;
+    ivec2 base = pc.origin * SS + ivec2(gl_WorkGroupID.xy) * ivec2(GX, GY);
+    for (int i = int(gl_LocalInvocationIndex); i < SX * SY; i += GX * GY) {
+        ivec2 p = base + ivec2(i % SX, i / SX) - R;
+        vec3 e = expoAt(max(p, ivec2(0)));
+        vec2 a = layerDye(p + OFF, e.x, 0), b = layerDye(p + OFF, e.y, 1), c = layerDye(p + OFF, e.z, 2);
+        dye[i] = vec3(a.x, b.x, c.x) - vec3(a.y, b.y, c.y);
+        avg[i] = vec3(a.y, b.y, c.y);
+    }
+    barrier();
+
+    ivec2 l = ivec2(gl_LocalInvocationID.xy);
+    vec3 D = vec3(0);
+    for (int y = -R; y <= R; ++y)
+        for (int x = -R; x <= R; ++x)
+            D += taps[abs(x)] * taps[abs(y)] * dye[(l.y + R + y) * SX + l.x + R + x]
+               + spill[abs(x)] * spill[abs(y)] * avg[(l.y + R + y) * SX + l.x + R + x];
+    vec3 e = expoAt(base + l), dens = vec3(0);
+    for (int c = 0; c < 3; ++c) {
+        float u = lutU(e[c]);
+        dens += D[c] * range.w * vec3(row(u, 3 * c).w, row(u, 3 * c + 1).w, row(u, 3 * c + 2).w);
+    }
+    trans[gl_LocalInvocationIndex] = exp2(-3.32192809489 * dens);
+    barrier();
+
+    if (gl_LocalInvocationIndex >= uint(GX * GY / (SS * SS))) return;       // one invocation per pixel
+    ivec2 q = ivec2(int(gl_LocalInvocationIndex) % (GX / SS), int(gl_LocalInvocationIndex) / (GX / SS));
+    ivec2 p = base / SS + q;
+    if (any(greaterThanEqual(p, pc.size))) return;
+    vec3 T = vec3(0);
+    for (int y = 0; y < SS; ++y) for (int x = 0; x < SS; ++x) T += trans[(q.y * SS + y) * GX + q.x * SS + x];
+    T /= float(SS * SS);
+
+    int idx = p.y * pc.size.x + p.x;
+    if (FLOAT_OUT == 1) {
+        px[idx * 4] = floatBitsToUint(T.x); px[idx * 4 + 1] = floatBitsToUint(T.y);
+        px[idx * 4 + 2] = floatBitsToUint(T.z); px[idx * 4 + 3] = 0u;
+    } else {
+        vec3 lin = clamp(pow(T, vec3(-1.505)) * 0.002326, 0.0, 1.0);        // invert the negative
+        px[idx] = packUnorm4x8(vec4(pow(lin, vec3(1.0 / 2.2)), 1.0));
+    }
+}

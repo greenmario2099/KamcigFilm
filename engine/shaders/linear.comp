@@ -1,0 +1,20 @@
+#version 460
+// Steps 1 to 4 for photos that already hold every colour at every pixel, such as Samsung's Expert RAW files (linear DNG): black level, white balance,
+// lens shading and burnt-out highlights. For the quick sizes it averages source.z x source.z pixels.
+#extension GL_GOOGLE_include_directive : enable
+#include "common.glsl"
+#include "params.glsl"
+#define TINT_AT 4
+#include "repair.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 1, std430) readonly buffer Raw { uint raw[]; };           // red, green, blue, red, ... 16 bits each
+layout(set = 0, binding = 2, std430) writeonly buffer Out { f16vec4 light[]; };
+layout(set = 0, binding = 3) uniform sampler2D shading;
+float at(uint i) { uint w = raw[i >> 1]; return float((i & 1u) == 1u ? w >> 16 : w & 0xffffu); }
+void main() {
+    ivec2 g = ivec2(gl_GlobalInvocationID.xy); if (any(greaterThanEqual(g, size.xy))) return;
+    int N = source.z; vec3 s = vec3(0); for (int y = 0; y < N; ++y) for (int x = 0; x < N; ++x) { uint i = uint((g.y * N + y) * source.x + g.x * N + x) * 3u; s += vec3(at(i), at(i + 1u), at(i + 2u)); }
+    // the settings are kept per position of a 2x2 mosaic; here those are red, green, green, blue
+    vec4 gain = textureLod(shading, (vec2(g) + 0.5) * float(N) / vec2(source.xy) * gainMap.zw + gainMap.xy, 0.0), v = (vec4(s.xy, s.yz) / float(N * N) - black) * scale * gain, r = v / (clipAt * gain); v = repair(v, gain, (vec2(g) + 0.5) * float(N));
+    light[g.y * size.x + g.x] = f16vec4(max(v.xyw, vec3(0)), ending(min(min(r.x, r.y), r.w)));
+}

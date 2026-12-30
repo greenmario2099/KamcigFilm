@@ -1,0 +1,8 @@
+#version 460
+#extension GL_EXT_shader_16bit_storage : require
+#extension GL_EXT_shader_explicit_arithmetic_types : require
+// The same with 16-bit elements, four at a time, as the engine stores its pictures.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0, std430) writeonly buffer Out { u16vec4 o[]; };
+layout(push_constant) uniform P { ivec2 size; };
+void main() { ivec2 g = ivec2(gl_GlobalInvocationID.xy); if (any(greaterThanEqual(g, size))) return; uint i = uint(g.y * size.x + g.x) + 1u; o[g.y * size.x + g.x] = u16vec4(i & 0xffffu, i >> 16, i & 0xffffu, i >> 16); }

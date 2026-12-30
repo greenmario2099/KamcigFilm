@@ -1,0 +1,4 @@
+[grain, one draw per layer] distribution of dye in one pixel: thousands of single crystals against one normal number
+  middle grey: 467 developed crystals per layer, largest difference 0.8% without and 0.7% with the skew term (sampling noise about 0.8%)
+  4 stops darker: 28 developed crystals per layer, largest difference 1.9% without and 0.2% with the skew term (sampling noise about 0.3%)
+  7 stops darker: 4 developed crystals per layer, largest difference 5.2% without and 1.6% with the skew term (sampling noise about 0.3%)

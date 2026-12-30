@@ -1,0 +1,28 @@
+#version 460
+// Step 5b, run four times with growing reach: evens out coarse colour blotches of the sensor, up to about 240 pixels wide.
+// Neighbours only count when their colour differs by no more than the sensor's own noise, so real colour edges stay. Every
+// pass leaves less noise, so the far-reaching ones tolerate very little. Brightness has to be similar too, but not more so than its noise allows:
+// without that, very dark pictures were hardly evened out at all.
+#extension GL_GOOGLE_include_directive : enable
+#include "common.glsl"
+#include "params.glsl"
+#ifndef FADE
+#define FADE 1
+#endif
+layout(constant_id = 0) const int STEP = 1;
+layout(constant_id = 1) const float TOL = 0.15;     // tolerated difference, in units of the expected noise variance
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 1, std430) readonly buffer In { f16vec4 a[]; };
+layout(set = 0, binding = 2, std430) readonly buffer Gu { vec4 guide[]; };
+layout(set = 0, binding = 3, std430) writeonly buffer Out { f16vec4 b[]; };
+void main() {
+    ivec2 n = (size.xy + 3) / 4, g = ivec2(gl_GlobalInvocationID.xy); if (any(greaterThanEqual(g, n))) return;
+    int o = g.y * n.x + g.x; vec4 c = vec4(a[o]), u = guide[o]; vec2 s = c.xy; float w = 1.0, light = u.x; const float K[3] = float[](1.0, 0.667, 0.167);
+    if (cloud[0].w > 0.0) for (int y = -2; y <= 2; ++y) for (int x = -2; x <= 2; ++x) if ((x | y) != 0) {
+        ivec2 p = g + ivec2(x, y) * STEP; if (any(lessThan(p, ivec2(0))) || any(greaterThanEqual(p, n))) continue;
+        int i = p.y * n.x + p.x; vec2 q = vec2(a[i].xy), d = q - c.xy; vec4 t = guide[i]; float l = u.x - t.x, m = u.x + t.x + 1e-4;
+        float k = K[abs(x)] * K[abs(y)] * exp(-dot(d * d, 1.0 / (TOL * cloud[0].w * (u.yz + t.yz) + 1e-12)) - 8.0 * l * l / (m * m + 0.5 * dot(u.yz + t.yz, vec2(1.0)))); s += k * q; w += k; light += k * t.x;
+    }
+    if (FADE == 1 && STEP == 8 && cloud[0].w > 0.0) s *= lit(light / w, u.w);
+    b[o] = f16vec4(s / w, sqrt(u.yz));      // the noise goes along for the last step
+}

@@ -1,0 +1,38 @@
+#version 460
+// Variants of the glow's second half for time_glow.py. HALF: row sums in half precision, scaled so that they cannot overflow. LAMP: 0 = light only,
+// 1 = lamps in a second block of memory, 2 = lamps right beside the light.
+#extension GL_GOOGLE_include_directive : enable
+#include "common.glsl"
+#include "params.glsl"
+#ifndef GX
+#define GX 8
+#define GY 8
+#define HALF 1
+#define LAMP 0
+#endif
+layout(local_size_x = GX, local_size_y = GY) in;
+#if HALF
+layout(set = 0, binding = 1, std430) readonly buffer In { f16vec4 rows[]; };
+#else
+layout(set = 0, binding = 1, std430) readonly buffer In { vec4 rows[]; };
+#endif
+layout(set = 0, binding = 2, std140) uniform K { vec4 weight[2 * PAIRS * (REACH + 1)]; };
+layout(set = 0, binding = 3, std430) writeonly buffer Out { vec4 halo[]; };
+void main() {
+    ivec2 n = (size.xy + GLOW_CELL - 1) / GLOW_CELL, g = ivec2(gl_GlobalInvocationID.xy); if (any(greaterThanEqual(g, n))) return;
+    vec4 s = vec4(0); vec3 lamp = vec3(0); int c = g.x * n.y, far = n.x * n.y * PAIRS;
+    for (int d = -REACH; d <= REACH; ++d) {
+        int y = g.y + d, q = clamp(y, 0, n.y - 1), w = PAIRS * (REACH + 1) + abs(d); float in_ = y != q ? 1.0 - burnt.w : 1.0; vec4 t = vec4(0); vec3 u = vec3(0);
+#if LAMP == 2
+        int o = (c + q) * 2 * PAIRS; for (int k = 0; k < PAIRS; ++k) { vec4 v = weight[w + k * (REACH + 1)]; t += v * vec4(rows[o + 2 * k]); u += v.xyz * vec3(rows[o + 2 * k + 1].xyz); }
+#else
+        int o = (c + q) * PAIRS; for (int k = 0; k < PAIRS; ++k) { vec4 v = weight[w + k * (REACH + 1)]; t += v * vec4(rows[o + k]);
+#if LAMP == 1
+            u += v.xyz * vec3(rows[far + o + k].xyz);
+#endif
+        }
+#endif
+        s += in_ * t; lamp += in_ * u;
+    }
+    halo[g.y * n.x + g.x] = vec4(max(s.xyz + lamp, vec3(0)), s.w);
+}

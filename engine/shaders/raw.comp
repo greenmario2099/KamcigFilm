@@ -1,0 +1,63 @@
+#version 460
+// Step 1: sensor values -> clean, white-balanced light. Works on 2x2 colour groups.
+// Black level, lens shading, repair of clipped highlights, and a noise filter driven by the sensor's own noise model.
+// With HALF = 1 it goes straight to finished colour at half size, one pixel per colour group, for quick previews.
+#extension GL_GOOGLE_include_directive : enable
+#include "common.glsl"
+#include "params.glsl"
+#define TINT_AT 4
+#include "repair.glsl"
+layout(local_size_x = 16, local_size_y = 16) in;
+layout(set = 0, binding = 1, std430) readonly buffer Raw { uint raw[]; };
+layout(constant_id = 0) const int HALF = 0;
+layout(set = 0, binding = 2, std430) writeonly buffer Out { float16_t bayer[]; };
+layout(set = 0, binding = 2, std430) writeonly buffer Small { f16vec4 light[]; };
+layout(set = 0, binding = 3) uniform sampler2D shading;
+const int A = 3, N = 16 + 2 * A;
+shared vec4 q[N * N];
+
+float sampleAt(ivec2 p) { uint i = uint(p.y * source.x + p.x), w = raw[i >> 1]; return float((i & 1u) == 1u ? w >> 16 : w & 0xffffu); }
+vec4 gainAt(ivec2 g) { return textureLod(shading, (vec2(g) * 2.0 + 0.5) / vec2(source.xy) * gainMap.zw + gainMap.xy, 0.0); }
+
+// Long exposures only. A hot pixel stands far above its neighbours of the same colour although no light reached the pixels that touch it; light that came
+// through a lens, even from a star, always spreads. tests/evidence_hotpixels.py lists what this finds and what it spares, `rule` there is its twin.
+vec4 cool(int o, vec4 v, vec4 gain) {
+    vec4 inner = vec4(0), outer = vec4(0), top = vec4(-1e9);
+    for (int y = -2; y <= 2; ++y) for (int x = -2; x <= 2; ++x) { vec4 n = q[o + y * N + x]; if (max(abs(x), abs(y)) == 2) outer += n; else if ((x | y) != 0) { inner += n; top = max(top, n); } }
+    inner /= 8.0; outer /= 16.0; vec4 sig = sqrt(noiseS * gain * max(outer, vec4(0)) + noiseO * gain * gain), up = v - outer;
+    vec4 beside = max(v.yxwz, vec4(q[o - 1].y, q[o + 1].x, q[o - 1].w, q[o + 1].z)) - outer.yxwz, above = max(v.zwxy, vec4(q[o - N].zw, q[o + N].xy)) - outer.zwxy;
+    return mix(v, inner, vec4(greaterThan(v - top, 12.0 * sig)) * vec4(lessThan(beside, 0.03 * up + 1.5 * sig.yxwz)) * vec4(lessThan(above, 0.03 * up + 1.5 * sig.zwxy)) * vec4(lessThan(inner - outer, 0.005 * up + 0.7 * sig)));
+}
+
+void main() {
+    ivec2 half2 = source.xy / 2, base = ivec2(gl_WorkGroupID.xy) * 16 - A;
+    for (int i = int(gl_LocalInvocationIndex); i < N * N; i += 256) {
+        ivec2 g = clamp(base + ivec2(i % N, i / N), ivec2(0), half2 - 1), p = g * 2;
+        vec4 gain = gainAt(g), v = vec4(sampleAt(p), sampleAt(p + ivec2(1, 0)), sampleAt(p + ivec2(0, 1)), sampleAt(p + ivec2(1, 1)));
+        q[i] = repair((v - black) * scale * gain, gain, vec2(p) + 1.0);      // noise below black stays negative until it is averaged, or shadows would turn coloured
+    }
+    barrier();
+    ivec2 g = ivec2(gl_GlobalInvocationID.xy); if (any(greaterThanEqual(g, half2))) return;
+    int o = (int(gl_LocalInvocationID.y) + A) * N + int(gl_LocalInvocationID.x) + A; vec4 v = q[o]; if ((source.w & 1) != 0) v = cool(o, v, gainAt(g));
+    if (cloud[0].w > 0.0) {
+        vec4 m = vec4(0); for (int y = -1; y <= 1; ++y) for (int x = -1; x <= 1; ++x) m += q[o + y * N + x];
+        vec4 gain = gainAt(g), iv = 1.0 / (3.6 * cloud[0].w * (noiseS * gain * max(m, vec4(0)) / 9.0 + noiseO * gain * gain) + 1e-12), sum = v; float wsum = 1.0;
+        for (int y = -2; y <= 2; ++y) for (int x = -2; x <= 2; ++x) if ((x | y) != 0) {
+            vec4 n = q[o + y * N + x], d = n - v; float w = exp(-0.25 * dot(d * d, iv)); sum += w * n; wsum += w;
+        }
+        v = sum / wsum;
+    }
+    vec4 gain = gainAt(g);
+    if ((source.w & 2) != 0) {      // this sensor cut off everything below black: how much too bright the place is follows from its mean over 5 x 5
+        vec4 m = vec4(0); for (int y = -2; y <= 2; ++y) for (int x = -2; x <= 2; ++x) m += q[o + y * N + x]; m = max(m / 25.0, vec4(0)); v -= cutOff(m, noiseS * gain, noiseO * gain * gain, cloud[0].w > 0.0 ? 0.075 : 0.0);      // the filter above likes the many zeros and pulls everything down a little: without the last number dark places turn green
+    }
+    v += missed * gain;      // film_black in host/film.h
+    if (HALF == 1) {
+        vec4 lim = clipAt * gainAt(g), r = q[o] / lim; vec3 c = vec3(0), n = vec3(0); for (int i = 0; i < 4; ++i) { int k = size.z >> (2 * i) & 3; c[k] += v[i]; n[k] += 1.0; }
+        c /= n;
+        light[g.y * size.x + g.x] = f16vec4(c, ending(min(min(r.x, r.y), min(r.z, r.w)))); return;
+    }
+    v = max(v + cam2exp[0].w, vec4(0));      // lifted a little while the colours are put together, and taken down again in expose.comp: cut at 0, dark places would turn blue
+    int i = g.y * 2 * size.x + g.x * 2;
+    bayer[i] = float16_t(v.x); bayer[i + 1] = float16_t(v.y); bayer[i + size.x] = float16_t(v.z); bayer[i + size.x + 1] = float16_t(v.w);
+}

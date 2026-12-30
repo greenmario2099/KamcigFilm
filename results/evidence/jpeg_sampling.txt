@@ -1,0 +1,4 @@
+statistics from every 1th row: 5 threads 69.7 ms, 14.59 MB, 14585135 bytes
+statistics from every 4th row: 5 threads 59.9 ms, 14.59 MB, 14585137 bytes
+statistics from every 8th row: 5 threads 57.9 ms, 14.59 MB, 14585057 bytes
+statistics from every 32th row: 5 threads 56.4 ms, 14.58 MB, 14577250 bytes

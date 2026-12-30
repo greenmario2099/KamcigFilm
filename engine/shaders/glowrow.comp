@@ -1,0 +1,28 @@
+#version 460
+// Step 6, first half: light returned by the film base, added up along the rows.
+// The film's round glow pattern is written as a sum of PAIRS products "across times down", which puts less than 0.5 % of the glow in the wrong
+// place and needs 16 times fewer reads than visiting all 2401 neighbours of a cell.
+#extension GL_GOOGLE_include_directive : enable
+#include "common.glsl"
+#include "params.glsl"
+#ifndef GX
+#define GX 64
+#endif
+#ifndef GY
+#define GY 1
+#endif
+layout(local_size_x = GX, local_size_y = GY) in;
+layout(set = 0, binding = 1, std430) readonly buffer In { vec4 small[]; };
+layout(set = 0, binding = 2, std140) uniform K { vec4 weight[2 * PAIRS * (REACH + 1)]; };      // PAIRS lists for across, then PAIRS for down; one weight per distance 0..REACH, xyz = per layer, w = for the average pattern
+layout(set = 0, binding = 3, std430) writeonly buffer Out { f16vec4 rows[]; };     // column after column, so that the second half reads its neighbours side by side
+vec4 at(int x, int y, int w) { int q = clamp(x, 0, w - 1); vec4 a = small[y * w + q]; return x != q ? a * (1.0 - burnt.w) : a; }
+#define ROWS(SEEN, TO) { vec4 s[PAIRS], c = at(g.x, g.y, n.x); for (int k = 0; k < PAIRS; ++k) s[k] = weight[k * (REACH + 1)] * SEEN(c); \
+    for (int d = 1; d <= REACH; ++d) { vec4 a = at(g.x - d, g.y, n.x), b = at(g.x + d, g.y, n.x), t = SEEN(a) + SEEN(b); for (int k = 0; k < PAIRS; ++k) s[k] += weight[k * (REACH + 1) + d] * t; } \
+    for (int k = 0; k < PAIRS; ++k) rows[TO + k] = f16vec4(s[k] * HALF_SCALE); }
+#define ALL(a) a
+#define LAMPS(a) vec4(a.xyz * a.w, 0)
+void main() {
+    ivec2 n = (size.xy + GLOW_CELL - 1) / GLOW_CELL, g = ivec2(gl_GlobalInvocationID.xy); if (any(greaterThanEqual(g, n))) return;
+    int o = (g.x * n.y + g.y) * PAIRS; ROWS(ALL, o)
+    if (glow.w > 0.0) ROWS(LAMPS, n.x * n.y * PAIRS + o)          // burnt-out light once more on its own, for films whose lamps glow brighter
+}

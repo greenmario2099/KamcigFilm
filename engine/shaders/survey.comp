@@ -1,0 +1,17 @@
+#version 460
+// Before a filter: takes stock of the picture in cells of 16 sensor pixels, or 32 for the viewfinder. The processor finds sky, water and shine in it (host/polar.h).
+#extension GL_GOOGLE_include_directive : enable
+#include "common.glsl"
+#include "params.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 1, std430) readonly buffer In { f16vec4 light[]; };
+layout(set = 0, binding = 2, std430) writeonly buffer Out { vec4 cell[]; };       // average colour, darkest spot
+void main() {
+    int k = max(filterGrid.w / source.z, 1), b = max(k / 4, 1); ivec2 n = (size.xy + k - 1) / k, g = ivec2(gl_GlobalInvocationID.xy); if (any(greaterThanEqual(g, n))) return;
+    vec3 sum = vec3(0); float dark = 1e9;
+    for (int y = 0; y < k; y += b) for (int x = 0; x < k; x += b) {
+        vec3 s = vec3(0); for (int j = 0; j < b; ++j) for (int i = 0; i < b; ++i) { ivec2 p = min(g * k + ivec2(x + i, y + j), size.xy - 1); s += vec3(light[p.y * size.x + p.x].xyz); }
+        s /= float(b * b); sum += s; dark = min(dark, min(s.x, min(s.y, s.z)));       // spots of 4 sensor pixels, or noise would decide what is darkest
+    }
+    float c = float((k + b - 1) / b); cell[g.y * n.x + g.x] = max(vec4(sum / (c * c), dark), vec4(0));      // noise may lie below black
+}

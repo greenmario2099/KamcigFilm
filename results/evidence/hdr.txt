@@ -1,0 +1,40 @@
+HDR TIFF export, 29 December 2026 (engine/host/film.h: film_hdr, film_tiff; tests/check_tiff.py, host/hdrtest.c)
+The print is followed up to a point, then brightness goes over to rising in proportion to the light within one stop. The point is chosen so that a
+perfectly white surface, 2.47 stops above middle grey, lands at 1.0 = the white of HDR standards and of the JPEG. Rejected: taking over where the print's
+steepness falls below 1 (at about middle grey): bright tones below white were already up to 50 % brighter than in the JPEG.
+
+twilight640, print +0.0 stops, punch 0.0: takes over at +0.89 stops
+  light, stops from middle grey   -3.0  -2.5  -2.0  -1.5  -1.0  -0.5   0.0   0.5   1.0   1.5   2.0   2.5   3.0   3.5   4.0   4.5   5.0   5.5   6.0
+  print, 1 = white                0.00  0.01  0.03  0.07  0.12  0.19  0.26  0.33  0.41  0.49  0.58  0.65  0.74  0.83  0.89  0.96  0.99  0.99  1.00
+  steepness of the print          3.31  2.93  2.38  1.83  1.37  1.06  0.80  0.64  0.56  0.48  0.40  0.36  0.35  0.27  0.21  0.15  0.06  0.01  0.01
+  HDR file                        0.00  0.01  0.03  0.07  0.12  0.19  0.26  0.33  0.41  0.52  0.72  1.02  1.44  2.04  2.89  4.08  5.78  8.17 11.55
+night500, print +0.0 stops, punch 1.0: takes over at +0.94 stops
+  light, stops from middle grey   -3.0  -2.5  -2.0  -1.5  -1.0  -0.5   0.0   0.5   1.0   1.5   2.0   2.5   3.0   3.5   4.0   4.5   5.0   5.5   6.0
+  print, 1 = white                0.01  0.01  0.02  0.05  0.09  0.15  0.22  0.31  0.41  0.50  0.59  0.66  0.72  0.77  0.82  0.85  0.89  0.91  0.93
+  steepness of the print          2.25  2.29  2.17  1.92  1.64  1.33  1.08  0.88  0.72  0.54  0.39  0.28  0.22  0.17  0.15  0.12  0.09  0.07  0.06
+  HDR file                        0.01  0.01  0.02  0.05  0.09  0.15  0.22  0.31  0.41  0.52  0.72  1.02  1.44  2.04  2.89  4.08  5.78  8.17 11.55
+portra400, print +0.0 stops, punch 1.0: takes over at +1.13 stops
+  light, stops from middle grey   -3.0  -2.5  -2.0  -1.5  -1.0  -0.5   0.0   0.5   1.0   1.5   2.0   2.5   3.0   3.5   4.0   4.5   5.0   5.5   6.0
+  print, 1 = white                0.00  0.01  0.02  0.04  0.08  0.13  0.21  0.31  0.42  0.54  0.64  0.72  0.77  0.82  0.85  0.88  0.90  0.92  0.93
+  steepness of the print          2.71  2.47  2.34  2.09  1.79  1.47  1.23  1.01  0.81  0.59  0.41  0.27  0.18  0.13  0.11  0.09  0.07  0.05  0.01
+  HDR file                        0.00  0.01  0.02  0.04  0.08  0.13  0.21  0.31  0.42  0.54  0.72  1.02  1.44  2.04  2.89  4.08  5.78  8.17 11.55
+portra400, print +0.5 stops, punch 1.0: takes over at +1.45 stops
+  light, stops from middle grey   -3.0  -2.5  -2.0  -1.5  -1.0  -0.5   0.0   0.5   1.0   1.5   2.0   2.5   3.0   3.5   4.0   4.5   5.0   5.5   6.0
+  print, 1 = white                0.01  0.02  0.04  0.07  0.13  0.21  0.31  0.41  0.53  0.62  0.71  0.77  0.81  0.85  0.88  0.90  0.92  0.93  0.93
+  steepness of the print          2.37  2.43  2.23  1.93  1.52  1.19  0.97  0.79  0.61  0.44  0.30  0.20  0.13  0.11  0.09  0.06  0.06  0.01 -0.01
+  HDR file                        0.01  0.02  0.04  0.07  0.13  0.21  0.31  0.41  0.53  0.62  0.75  1.02  1.44  2.04  2.89  4.08  5.78  8.17 11.55
+portra400, print -1.0 stops, punch 1.0: takes over at -2.00 stops
+  light, stops from middle grey   -3.0  -2.5  -2.0  -1.5  -1.0  -0.5   0.0   0.5   1.0   1.5   2.0   2.5   3.0   3.5   4.0   4.5   5.0   5.5   6.0
+  print, 1 = white                0.00  0.00  0.00  0.01  0.02  0.04  0.07  0.13  0.22  0.33  0.45  0.56  0.65  0.73  0.78  0.82  0.86  0.88  0.90
+  steepness of the print          3.86  2.92  2.64  2.24  2.04  1.89  1.78  1.57  1.31  1.01  0.75  0.50  0.36  0.25  0.18  0.13  0.11  0.07  0.06
+  HDR file                        0.00  0.00  0.00  0.01  0.02  0.04  0.07  0.13  0.22  0.33  0.45  0.56  0.65  0.73  0.78  0.82  0.86  1.19  1.69
+mono400, print +0.0 stops, punch 1.0: takes over at +0.95 stops
+  light, stops from middle grey   -3.0  -2.5  -2.0  -1.5  -1.0  -0.5   0.0   0.5   1.0   1.5   2.0   2.5   3.0   3.5   4.0   4.5   5.0   5.5   6.0
+  print, 1 = white                0.00  0.01  0.02  0.05  0.09  0.15  0.22  0.31  0.41  0.50  0.59  0.66  0.72  0.77  0.82  0.85  0.89  0.91  0.94
+  steepness of the print          2.28  2.25  2.18  1.90  1.65  1.33  1.07  0.88  0.70  0.53  0.38  0.28  0.22  0.17  0.15  0.12  0.10  0.07  0.07
+  HDR file                        0.00  0.01  0.02  0.05  0.09  0.15  0.22  0.31  0.41  0.52  0.72  1.02  1.44  2.04  2.89  4.08  5.78  8.17 11.55
+
+pixel4a on night500 : 4032x3024, orientation in the JPEG 1, profile "Display P3 linear" | darker tones against the JPEG: 0.67 of 255 steps apart | above white: 6.2 % of the picture, brightest 0.01 % at 10.1 x white | HDR TIFF written in 292 ms. The print is followed up to +0.94 stops above middle grey (0.40 of white)
+galaxys10 on twilight640 exposure=1: 3024x4032, orientation in the JPEG 6, profile "Display P3 linear" | darker tones against the JPEG: 0.68 of 255 steps apart | above white: 4.6 % of the picture, brightest 0.01 % at 3.5 x white | HDR TIFF written in 437 ms. The print is followed up to +0.89 stops above middle grey (0.39 of white)
+pixel6pro on portra400 exposure=-1 scan=0.5: 4080x3072, orientation in the JPEG 1, profile "Display P3 linear" | darker tones against the JPEG: 0.67 of 255 steps apart | above white: 0.0 % of the picture, brightest 0.01 % at 1.1 x white | HDR TIFF written in 307 ms. The print is followed up to +1.45 stops above middle grey (0.61 of white)
+Windows' own reader (WIC) opens it as 4032 x 3024 floating point with one colour profile.
