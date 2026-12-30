@@ -64,6 +64,8 @@ object Films {
     private val built = listOf(
         film("twilight640", "Twilight 640T", 3200, "Cyan skies, purple shadows, red glow", Look("twilight640", grain = 2.95f, punch = 0f, auto = false)),
         real("night500", "Night 500T", 3200, "Tungsten film with a warm glow around lights", 0f),
+        Film("angels500", "Angels 500T", "Neon nights after Fallen Angels: green tubes, amber lamps, deep black", 4200, Look("angels500", mood = .3f, grain = 1f, punch = 0f)),
+        Film("angelsmono", "Angels Mono", "Fallen Angels' spoiled scenes on hard black-and-white film", 4200, Look("angelsmono", mood = .3f, grain = 1f, punch = 0f)),
         real("cine500", "Cinema 500T", 3200, "Clean tungsten cinema film", 1f),
         real("day250", "Daylight 250D", 5500, "Cinema film for daylight", 1f),
         real("day50", "Daylight 50D", 5500, "Finest grain, made for sun", 1f),

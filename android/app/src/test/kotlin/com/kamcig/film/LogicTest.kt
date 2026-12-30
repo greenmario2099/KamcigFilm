@@ -35,6 +35,14 @@ class LogicTest {
         for (j in 0..2) if (j != 1) { assertEquals(r.holds(1, j), more.holds(1, j) + more.holds(3, j), 1e-6f); assertEquals(r.holds(j, 1), more.holds(j, 3), 0f) }
         assertEquals("taking a layer out moves the others up", r.of(2, At.SENS), r.minus(1).of(1, At.SENS), 0f); assertEquals(r.holds(2, 0), r.minus(1).holds(1, 0), 0f); assertEquals(2, r.minus(1).layers); var q = r; repeat(9) { q = q.plus(0) }; assertEquals(At.MOST, q.layers); repeat(9) { q = q.minus(0) }; assertEquals(1, q.layers)
     }
+    /** Twilight, Redscale and Night 500T bring filters with fixed values. Turning the brightness notes what those were made for; other films need no note. */
+    @Test fun fixedFiltersFollowTheBrightness() { cabinet(); val k = com.kamcig.film.ui.printKnobs.first { it.name == "Brightness" }; for ((id, noted) in listOf("twilight640" to true, "redscale" to true, "night500" to true, "cine500" to false, "angels500" to false)) { val r = Cabinet.recipe(id)!!; assertEquals(id, noted, r[At.LAMP_SET] == 1f)
+        val q = k.put(k.put(r, 20), 30); assertEquals(id, if (noted) r[At.MID0] else 0f, q[At.LAMP_MID], 0f); assertTrue(q[At.MID0] != r[At.MID0]) } }
+    @Test fun everyPaperHasAName() { cabinet(); for (id in Cabinet.parts.paper) assertTrue("$id is shown as it is called in the engine", '_' !in com.kamcig.film.ui.paper(id)) }
+    /** The switch must not touch the other setting that shares its number: how the camera's colours are read. */
+    @Test fun greenTintIsASwitchOfItsOwn() {
+        cabinet(); val pick = com.kamcig.film.ui.filmPicks.single { it.name == "Green tint" }; for ((id, kept) in listOf("angels500" to "Kept", "night500" to "Removed", "twilight640" to "Removed")) { val r = Cabinet.recipe(id)!!; assertEquals(id, kept, pick.text(r)); val q = pick.next(r); assertTrue(kept != pick.text(q)); assertEquals(r[At.PLAIN].toInt() and 1, q[At.PLAIN].toInt() and 1); assertEquals(r, pick.next(q)) }
+    }
     @Test fun recipesAreStoredByName() { cabinet(); val p = Cabinet.parts; val r = Cabinet.recipe("fuji400h")!!.with(2, At.CRYSTAL, 1.5f); val j = JSONObject(r.json(p).toString()); assertEquals(r, Recipe.of(j, p)); val other = Parts(p.sens.reversed(), p.dye, p.base, p.curve, p.grain, p.paper.reversed(), p.films); val moved = Recipe.of(j, other)!!
         assertEquals("a later library may number its parts differently", p.sens[r.of(0, At.SENS).toInt()], other.sens[moved.of(0, At.SENS).toInt()]); assertNull("a part that does not exist any more", Recipe.of(j, Parts(emptyList(), p.dye, p.base, p.curve, p.grain, p.paper, p.films))) }
     /** Photos keep the state of a film they were developed with, whatever happens to the film afterwards. */

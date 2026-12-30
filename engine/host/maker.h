@@ -15,7 +15,7 @@ typedef struct { char name[32]; float v[LIB_CURVE]; } LibCurve;                 
 typedef struct { char name[32]; int32_t n; float d[LIB_GRAIN], s[LIB_GRAIN]; } LibGrain;      // spread of density through a 48 um hole, by density
 typedef struct { char name[32]; int32_t kind, n; float lamp, e[LIB_EXPOSE], d[LIB_EXPOSE][3], base[WLN], sens[WLN][3], dye[WLN][3]; } LibPaper;      // kind: 0 photo paper, 1 cinema print film, 2 black-and-white paper
 // A recipe is a plain list of numbers, so that it can be stored, copied and handed over as it is. Order as in Recipe.kt and film/library.py.
-enum { R_LAYERS, R_PAPER0, R_PAPER1, R_LIGHT, R_MID0, R_MID1, R_BASE_UM, R_PLATE, R_WIDTH, R_LAMP_SET, R_LAMP0, R_LAMP1, R_LAMP2, R_TURNED, R_ABSORB, R_YELLOW, R_BLUE, R_BASE, R_GRAIN, R_PUNCH, R_AUTO, R_REBUILD, R_BOOST, R_SKY, R_PLAIN, R_MOOD, R_HEAD = 32 };
+enum { R_LAYERS, R_PAPER0, R_PAPER1, R_LIGHT, R_MID0, R_MID1, R_BASE_UM, R_PLATE, R_WIDTH, R_LAMP_SET, R_LAMP0, R_LAMP1, R_LAMP2, R_TURNED, R_ABSORB, R_YELLOW, R_BLUE, R_BASE, R_GRAIN, R_PUNCH, R_AUTO, R_REBUILD, R_BOOST, R_SKY, R_PLAIN, R_MOOD, R_LAMP_MID, R_HEAD = 32 };
 enum { L_SENS, L_PEAK, L_WIDTH, L_SHIFT, L_CURVE, L_SPEED, L_CONTRAST, L_DENSITY, L_DYE, L_DYE_PEAK, L_DYE_WIDTH, L_DYE_SHIFT, L_DYE_AMOUNT, L_GRAIN, L_CRYSTAL, L_CRYSTAL0, L_COVERAGE, L_SPREAD, L_CLOUD, L_CORE, L_TAIL, L_TAIL_SHARE, L_HALATION, L_SIZE = 32 };
 enum { R_COUPLE = R_HEAD + MAKER_MOST * L_SIZE, R_SIZE = R_COUPLE + MAKER_MOST * MAKER_MOST };      // from there: how strongly layer i (row) holds back layer j (column)
 typedef struct { char id[24], name[40], note[72]; float r[R_SIZE]; } LibFilm;
@@ -92,15 +92,19 @@ static void made_layers(Made *m, const Library *l, const float *r) {
     }
     free(f); free(x0);
 }
+// The exposure with which this paper shows a neutral grey of brightness mid.
+static void paper_middle(const MakerPrint *q, double mid, double *to) {
+    double want[3]; for (int c = 0; c < 3; c++) want[c] = MAKER_WHITE[c] * mid; if (q->p->kind == 2) { int i = 0; while (i < q->p->n - 2 && q->p->d[i + 1][0] < -log10(mid)) i++; to[0] = to[1] = to[2] = q->p->e[i] + (-log10(mid) - q->p->d[i][0]) / fmax(1e-9, q->p->d[i + 1][0] - q->p->d[i][0]) * (q->p->e[i + 1] - q->p->e[i]); }
+    else { for (int c = 0; c < 3; c++) { int i = 0; while (i < q->p->n - 2 && q->p->d[i + 1][c] < .75) i++; to[c] = q->p->e[i]; } solve3(grey_off, &(GreyJob){ q, want }, to); }
+}
 static void made_print(Made *m, const Library *l, const float *r, int which) {
     MakerPrint *q = &m->print[which]; const float *base = l->base[pick(r[R_BASE], l->n[2])].v; double sum[3] = { 0 }, le[3], want[3]; q->p = &l->paper[pick(r[R_PAPER0 + which], l->n[5])]; q->black = 0; const double mid = r[R_MID0 + which];
     for (int i = 0; i < WLN; i++) { q->pb[i] = exp(-M_LN10 * q->p->base[i]); for (int c = 0; c < 3; c++) { sum[c] += l->eye[i][c] * q->pb[i]; q->w[i][c] = exp(-M_LN10 * base[i]) * planck(q->p->lamp, wave(i)) * q->p->sens[i][c]; } } for (int i = 0; i < WLN; i++) for (int c = 0; c < 3; c++) q->cm[i][c] = l->eye[i][c] / sum[c] * MAKER_WHITE[c];
     // the exposure that makes this paper's middle grey
-    for (int c = 0; c < 3; c++) want[c] = MAKER_WHITE[c] * mid; if (q->p->kind == 2) { int i = 0; while (i < q->p->n - 2 && q->p->d[i + 1][0] < -log10(mid)) i++; q->middle[0] = q->middle[1] = q->middle[2] = q->p->e[i] + (-log10(mid) - q->p->d[i][0]) / fmax(1e-9, q->p->d[i + 1][0] - q->p->d[i][0]) * (q->p->e[i + 1] - q->p->e[i]); }
-    else { for (int c = 0; c < 3; c++) { int i = 0; while (i < q->p->n - 2 && q->p->d[i + 1][c] < .75) i++; q->middle[c] = q->p->e[i]; } solve3(grey_off, &(GreyJob){ q, want }, q->middle); }
+    paper_middle(q, mid, q->middle);
     paper_light(m, q, m->middle, le);
     if (r[R_LAMP_SET] > 1) for (int c = 0; c < 3; c++) q->lamp[c] = q->middle[c] - le[c] + r[R_LAMP0 + c];      // neutral grey, and the filters added to that
-    else if (r[R_LAMP_SET] > 0 && which == 0) for (int c = 0; c < 3; c++) q->lamp[c] = r[R_LAMP0 + c];
+    else if (r[R_LAMP_SET] > 0 && which == 0) { double was[3]; memcpy(was, q->middle, sizeof was); if (r[R_LAMP_MID] > 0 && r[R_LAMP_MID] != r[R_MID0]) paper_middle(q, r[R_LAMP_MID], was); for (int c = 0; c < 3; c++) q->lamp[c] = r[R_LAMP0 + c] + q->middle[c] - was[c]; }      // filters found for another brightness move along with it
     else if (r[R_LAMP_SET] > 0 && m->print[0].p->kind == q->p->kind) {      // the harder paper gets the filters with which middle grey has the same tint
         double at[3], x[3], y0, y; const MakerPrint *a = &m->print[0]; paper_light(m, a, m->middle, at); for (int c = 0; c < 3; c++) at[c] += a->lamp[c]; print_look(a, at, x); y0 = x[1]; y = y0 * mid / r[R_MID0]; for (int c = 0; c < 3; c++) { want[c] = x[c] / y0 * y; at[c] = q->middle[c]; } solve3(grey_off, &(GreyJob){ q, want }, at); for (int c = 0; c < 3; c++) q->lamp[c] = at[c] - le[c];
     } else for (int c = 0; c < 3; c++) q->lamp[c] = q->middle[c] - le[c];

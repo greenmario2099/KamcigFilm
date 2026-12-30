@@ -33,7 +33,7 @@ typedef struct {
 #define GLOW_N 64
 #define GLOW_STEP 28.0            // um between the points of a film's glow pattern
 typedef struct FilmStock {
-    char name[40]; int mono, light, plain; FilmSettings defaults;      // plain: read the camera through its colour matrix only, without the forward matrix
+    char name[40]; int mono, light, plain, tinted; FilmSettings defaults;      // plain: read the camera through its colour matrix only, without the forward matrix
     float xyz2exp[9], coupler[9], halation[3], cloud[3], per_stop[3], range[4], overlap[9], fog[3], burnt[4], lamp, sky, glow[GLOW_N][3]; int nt, ln, np; float *pitch, *across, *down; const uint16_t *curve16, *look16; float two[5][2][9]; Img curves, look, rainbow;
     int recipe, layers, waves; float width, to[6], couple[36]; const float *spec; void *file; struct FilmStock *more;     // films made by maker.h: number of layers, width of the picture on the film in mm, range of the print table, how layers hold each other back; with more than three layers light and dyes by wavelength, and layers 4 to 6 as a film of their own
          // the tables once for the graphics chip and once for film_grey
@@ -87,8 +87,8 @@ static void film_colour(Film *f, const FilmSettings *o, const FilmStock *s) {   
         if (want_kelvin > 0) { vec3m(M, X, n); double m = fmax(n[0], fmax(n[1], n[2])); for (int i = 0; i < 3; i++) n[i] = fmax(n[i] / m, .02); break; }
         inv3(M, t); vec3m(t, n, X); double s = X[0] + X[1] + X[2], x = X[0] / s, y = X[1] / s, c = (x - .3320) / (.1858 - y), N = fmin(15000, fmax(1800, 449 * c * c * c + 3525 * c * c + 6823.3 * c + 5520.33)); if (fabs(N - T) < .5) { T = N; break; } T = N;
     }
-    if (want_kelvin <= 0 && o->mood > 0 && film_kelvin > 0) {               // film has no automatic white balance: let part of the light's colour through. The photo's own green or pink tint is still removed
-        double K = 1 / (1 / T + o->mood * (1 / film_kelvin - 1 / T)), a[3], b[3], x[3], m = 0; kelvin_xyz(T, x); vec3m(M, x, a); kelvin_xyz(K, x); vec3m(M, x, b); for (int i = 0; i < 3; i++) { n[i] *= b[i] / a[i]; m = fmax(m, n[i]); } for (int i = 0; i < 3; i++) n[i] = fmax(n[i] / m, .02); inv3(M, t); vec3m(t, n, X);
+    if (want_kelvin <= 0 && o->mood > 0 && film_kelvin > 0) {               // film has no automatic white balance: let part of the light's colour through. The photo's own green or pink tint is still removed, unless the film is meant for uncorrected neon light (tinted): then as much of it stays
+        double K = 1 / (1 / T + o->mood * (1 / film_kelvin - 1 / T)), a[3], b[3], x[3], m = 0, n1 = n[1]; kelvin_xyz(T, x); vec3m(M, x, a); kelvin_xyz(K, x); vec3m(M, x, b); for (int i = 0; i < 3; i++) { double tint = s->tinted ? pow(a[i] / a[1] / (n[i] / n1), o->mood) : 1; n[i] *= b[i] / a[i] * tint; m = fmax(m, n[i]); } for (int i = 0; i < 3; i++) n[i] = fmax(n[i] / m, .02); inv3(M, t); vec3m(t, n, X);
     }
     if (g->has_fm && !(s && s->plain)) {
         double u = fabs(1 / t1 - 1 / t2) < 1e-9 ? 1 : fmin(1, fmax(0, (1 / T - 1 / t2) / (1 / t1 - 1 / t2))), F[9], ref[3]; for (int i = 0; i < 9; i++) F[i] = u * g->fm1[i] + (1 - u) * g->fm2[i];
@@ -255,8 +255,8 @@ static FilmStock *stock_recipe(Film *f, uint8_t *d, size_t n) {
     uint32_t h[8]; memcpy(h, d, 32); FilmStock *s = calloc(1, sizeof *s); const int more = h[7] > 3; const size_t group = 36 + 12 * 3 + GLOW_N * 12 + (size_t)h[4] * 244 + (size_t)h[2] * 24 + sizeof s->two + RAINBOW * 8, look = (size_t)h[3] * h[3] * h[3] * 16; int32_t waves = 0; const size_t light = 32 + 40 + 40 + 24 + 144 + group * (more ? 2 : 1);
     if (h[7] < 1 || h[7] > 6 || n < light + (more ? 4 : 0) + look) { free(s); return 0; } if (more) memcpy(&waves, d + light, 4); if (waves != (more ? MAKER_NODES : 0) || n != light + (more ? 4 + (size_t)waves * 96 : 0) + look) { free(s); return 0; }
     s->recipe = 1; s->file = d; s->nt = h[2]; s->ln = h[3]; s->np = h[4]; s->mono = h[5]; s->light = h[6]; s->layers = h[7]; memcpy(s->name, d + 32, 40); s->name[39] = 0; float e[10]; memcpy(e, d + 72, 40); memcpy(s->to, d + 112, 24); memcpy(s->couple, d + 136, 144); uint8_t *p = stock_group(f, s, d + 280);
-    s->lamp = e[0]; s->sky = e[1]; s->plain = e[2] > 0; s->width = e[9]; s->defaults = (FilmSettings){ .kelvin = e[3], .mood = e[4], .grain = e[5], .punch = e[6], .auto_exposure = e[7] > 0, .rebuild = e[8] > 0, .halation = 1, .clean = 1, .quality = 92, .seed = 1 }; for (int i = 0; i < 9; i++) s->coupler[i] = s->mono ? (i % 4 ? 0 : s->couple[0]) : s->couple[i / 3 * 6 + i % 3]; s->range[0] = s->to[0]; s->range[1] = s->to[3];
-    if (more) { FilmStock *m = s->more = calloc(1, sizeof *m); m->recipe = 2; m->nt = s->nt; m->ln = s->ln; m->np = s->np; m->light = s->light; m->plain = s->plain; m->lamp = s->lamp; m->sky = s->sky; m->width = s->width; m->defaults = s->defaults; memcpy(m->range, s->range, sizeof m->range); p = stock_group(f, m, p); s->waves = waves; s->spec = (const float *)(p + 4); p += 4 + (size_t)waves * 96; }
+    s->lamp = e[0]; s->sky = e[1]; s->plain = (int)e[2] & 1; s->tinted = (int)e[2] >> 1 & 1; s->width = e[9]; s->defaults = (FilmSettings){ .kelvin = e[3], .mood = e[4], .grain = e[5], .punch = e[6], .auto_exposure = e[7] > 0, .rebuild = e[8] > 0, .halation = 1, .clean = 1, .quality = 92, .seed = 1 }; for (int i = 0; i < 9; i++) s->coupler[i] = s->mono ? (i % 4 ? 0 : s->couple[0]) : s->couple[i / 3 * 6 + i % 3]; s->range[0] = s->to[0]; s->range[1] = s->to[3];
+    if (more) { FilmStock *m = s->more = calloc(1, sizeof *m); m->recipe = 2; m->nt = s->nt; m->ln = s->ln; m->np = s->np; m->light = s->light; m->plain = s->plain; m->tinted = s->tinted; m->lamp = s->lamp; m->sky = s->sky; m->width = s->width; m->defaults = s->defaults; memcpy(m->range, s->range, sizeof m->range); p = stock_group(f, m, p); s->waves = waves; s->spec = (const float *)(p + 4); p += 4 + (size_t)waves * 96; }
     s->look16 = (uint16_t *)p; s->look = vk_table16(&f->v, s->ln, s->ln, 2 * s->ln, s->look16); return s;
 }
 static FilmStock *stock_load(Film *f, const char *path) {

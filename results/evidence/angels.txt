@@ -1,0 +1,77 @@
+ANGELS 500T AND ANGELS MONO: two films after "Fallen Angels" (Wong Kar-wai 1995, camera Christopher Doyle)
+
+1. WHAT IS KNOWN, AND WHAT IS NOT
+   film stock          NOT CONFIRMED by anyone who worked on it. Camera people who discuss Doyle's work name Fujifilm's F-series, often developed longer than usual [5].
+                       Taken here: Fujicolor F-500, the 500 ISO tungsten film Fujifilm sold in 1995 (type 8570, 1991-1998)
+   its data            sensitivity, curves and dyes: data sheet of its successor 8572 [1]; grain, sharpness and colour strength of 8570 itself: Fujifilm's report on the change [2]
+                       8570 against 8572: about 25 % more grain, 5 % less sharp, dyes 5 to 10 % weaker
+   print               Fujifilm F-CP, curves from Fujifilm's film manual [3]; its dyes were not published, so those of Kodak's 2383
+   lens                9.8 mm Kinoptik with a wide attachment, about 6.8 mm [6]. Its glow is modelled as the frames show it: colourless, small. The wide view itself comes from your phone's 0.6x lens
+   black-and-white     Doyle: footage that had been spoiled was copied onto hard black-and-white film [7]. Here: the same negative, 1.5 stops underexposed, on hard black-and-white paper
+   ESTIMATES           development longer than usual (steeper by 20 %, set by the range of tones in the frames); grain of the red and blue layers (in the proportions of Kodak's 500T); glow; 1.5 stops
+   MATCHED TO FRAMES   the one filter in the printer and how dark the print is (section 3). Someone chose both in 1995 as well; no source says how
+
+2. MEASURED IN 59 COLOUR AND 6 BLACK-AND-WHITE FRAMES of the version before the recolouring of 2020 [8]. Only numbers were kept, no pictures. Lab units
+   lightness, 5/25/50/75/95/99 % of the picture     colour 0.8  2.8  12  30  61  91        black-and-white 0.3  2.5  10  32  59  74
+   tint of what lies between L 10-20, 20-35, 35-50  a, b = 2,19  4,24  10,29. Blacks are neutral. Neon rooms yellow-green (hue 88-119), tunnels deep green (139-166), lamps orange (33-68)
+
+   Night photos on the finished films (eight photos, app settings)
+                                                    colour 0.3  3.6  14  33  56  77         black-and-white 0.5  2.7  10  24  61  90
+   tint                                             a, b = 4,16  9,28  14,38: warmer than the frames, because these photos show lamps rather than neon tubes
+
+3. DOES THIS FILM TURN WHITE UNDER NEON TUBES INTO THE GREEN-YELLOW OF THE FRAMES BY ITSELF? No: on a neutral print it turns blue-cyan (hue 227-241). The look needs a print made for neon light. One
+   filter for all scenes was fitted (two numbers against 32); below, "film" is what comes out with it. Neon rooms agree within 8 units except the brightest. Tunnels come out greener
+   than in the frames and lamps more orange: mercury lamps and bulbs stand in for lights nobody has measured. In the app less of it shows, because white balance stays on: 30 % of the light's colour is let through ("Mood").
+   Since the app balances its pictures, the light it calls neutral is this neon light. The green of real tubes is kept to the same 30 % (switch "Green tint" in the film creator); all other films remove it.
+
+neutral print for film light: a grey wall 2.5, 1.5, .5 stops below and .5 above middle grey: L a b hue
+  lamp 2700 K                4   0   5   94   17   2  21   83   35   5  25   76   58  10  27   69
+  film light 3200 K          3  -2   2  133   16  -4   2  153   35  -1  -1  209   58   3   2   38
+  neon tube, cool white      5  -5  -9  241   18 -10 -17  239   34 -16 -24  235   54 -25 -27  227
+  tube, three bands          6 -11   0  177   19 -19  -7  201   37 -28 -12  203   57 -33 -14  202
+  mercury lamp              11 -17  -2  188   27 -23 -10  203   43 -31 -15  206   53 -35 -19  209
+  half lamp, half tube       4  -6  -3  206   17 -12 -13  225   34 -15 -19  232   56 -14 -16  228
+print of the finished film: a grey wall 2.5, 1.5, .5 stops below and .5 above middle grey: L a b hue
+  lamp 2700 K                3   6   4   35   14  19  21   48   31  31  42   53   48  37  59   57
+  film light 3200 K          2   3   3   42   12  14  17   51   27  23  37   58   48  31  52   59
+  neon tube, cool white      1   0   1  115    7  -4   7  122   22  -5  14  111   43  -5  19  106
+  tube, three bands          2  -1   2  124    9  -7  12  121   24  -8  27  106   45  -7  35  102
+  mercury lamp               3  -5   4  145   13 -25  12  153   28 -36   9  166   39 -40   1  177
+  half lamp, half tube       1   0   2   77    8   3  12   74   24   8  27   73   45  12  36   71
+balanced for 2900 K: filter green +0.308 blue +0.617, off by 7.9 (without any filter 22.4)
+balanced for 3200 K: filter green +0.269 blue +0.514, off by 7.9 (without any filter 20.1)
+balanced for 3700 K: filter green +0.222 blue +0.371, off by 8.0 (without any filter 17.1)
+balanced for 4200 K: filter green +0.179 blue +0.249, off by 8.0 (without any filter 13.8)
+balanced for 5000 K: filter green +0.127 blue +0.098, off by 8.0 (without any filter 10.2)
+in use: 4200 K, filter (0.0, 0.179, 0.249)
+  tube    L   43 frames   -7   19   film   -6   19
+  tube    L   19 frames   -3   15   film   -6   14
+  tube    L   39 frames    1   16   film   -6   18
+  tube    L   67 frames   -3   28   film    5   19
+  tube    L   32 frames    0   19   film   -6   17
+  tube    L   24 frames   -7   13   film   -6   15
+  tunnel  L   31 frames  -16   12   film  -38    8
+  tunnel  L   37 frames  -21    5   film  -40    4
+  tunnel  L    8 frames   -7    5   film  -17    9
+  tunnel  L    6 frames   -5    4   film  -11    7
+  lamp    L   21 frames   -0   16   film   24   31
+  lamp    L   19 frames    8   20   film   22   28
+  lamp    L   45 frames   14   23   film   37   56
+  lamp    L   23 frames   13   17   film   25   33
+  lamp    L   26 frames    8   21   film   27   37
+  lamp    L   34 frames   14   14   film   33   45
+
+4. BY DAY both films are very dark, as the frames are. One to two stops more exposure gives a normal daylight picture (tried on the forest photo).
+
+5. OTHER FILMS did not change: their files are byte for byte those of version 0.8. The new films in C (host/maker.h) against the exact model: tests/check_recipes.py.
+   On the S23 Ultra both films come out as on the PC: areas of 8 pixels 0.10 to 0.16 of 255 off (tests/check_phone.sh, 21 of 21 pictures).
+
+SOURCES (numbers only; none of these files is part of the project)
+   [1] Fujifilm, data sheet KB-813E, F-500 type 8572: https://www.cinematography.net/Files/F-500T.pdf
+   [2] Fujifilm Research & Development 45 (2000): https://asset.fujifilm.com/www/jp/files/2019-09/f69aef15c341eac7e0a549ed45b642dc/rd_report_ff_rd045_001.pdf
+   [3] Fujifilm Motion Picture Film Manual, page 49: https://www.theodoropoulos.info/attachments/076_fujifilm_motion_picture_film_manual.pdf
+   [4] CIE illuminant F2 (cool white fluorescent tube)
+   [5] Cinematography.com on Christopher Doyle: https://cinematography.com/index.php?/forums/topic/76600-christopher-doyle-and-his-unique-style/
+   [6] Cinematography.com on the lens: https://cinematography.com/index.php?/forums/topic/90617-the-wide-angle-lens-used-in-fallen-angels-1995/
+   [7] Christopher Doyle: https://thefilmstage.com/christopher-doyle-on-wong-kar-wais-changes-we-should-not-be-so-sensitive-with-our-works/ and https://reverseshot.org/interviews/entry/295/christopher-doyle
+   [8] Frames measured: https://film-grab.com/2014/09/25/fallen-angels/ ; on the recolouring: https://popmatters.com/wong-kar-wai-film-revision/2

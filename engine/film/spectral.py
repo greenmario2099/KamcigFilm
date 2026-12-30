@@ -1,5 +1,5 @@
 """Spectral helpers used when a film stock is built. Runs on the PC only; the phone gets finished tables."""
-import json, os, numpy as np
+import json, math, os, numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__)); DATA = os.path.join(HERE, "..", "data")
 WL = np.arange(380.0, 781.0, 5.0)
 
@@ -14,9 +14,13 @@ def planck(T, w=WL):
     f = lambda x: x ** -5.0 / (np.exp(1.438777e7 / (x * T)) - 1); return f(w) / f(560.0)
 
 PAPERS = json.load(open(os.path.join(DATA, "papers.json")))
+FILMS = json.load(open(os.path.join(DATA, "films.json")))      # films read from their makers' data sheets, in the same form as the profiles
 def profile(name):
     """a Spektrafilm profile as arrays; gaps in the published spectra are filled from the nearest value. The papers in data/papers.json have curves of their own (read from the makers' data sheets,
     see results/evidence/film_physics.txt); dyes and sensitivity are those of their sister paper"""
+    if name in FILMS:
+        q = {k: np.array(v, float) for k, v in FILMS[name].items() if k != "source"}; x = np.linspace(-4, 4, 257); D = np.stack([sum(a * np.array([.5 * (1 + math.erf((v - c) / s / 2 ** .5)) for v in x]) for c, s, a in zip(q["centers"][i], q["sigmas"][i], q["amps"][i])) for i in range(3)], 1)
+        return dict(sens=10 ** q["sens"], dye=q["dye"], base=q["base"], centers=q["centers"], sigmas=q["sigmas"], amps=q["amps"], logE=x, D=D)
     if name in PAPERS and PAPERS[name]["like"]: q = PAPERS[name]; return dict(profile(q["like"]), logE=np.array(q["logE"]), D=np.array(q["D"]))
     d = json.load(open(os.path.join(DATA, "spektrafilm", name + ".json")))["data"]; o = {}
     def fill(a):

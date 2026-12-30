@@ -10,10 +10,12 @@ FILMS = [
     ("day50", "Daylight 50D", "kodak_vision3_50d", 5500, PREMIER, .105, (.011, .003, .0001), ""),
     ("fuji200", "Fuji C200", "fujifilm_c200", 5500, FUJI, .17, (.03, .008, .0003), ""),
     ("fuji400h", "Fuji Pro 400H", "fujifilm_pro_400h", 5500, FUJI, .17, (.022, .006, .0002), ""),
+    ("angels500", "Angels 500T", "fujifilm_f500", 3200, "fujifilm_fcp", .09, (.05, .05, .05), "angels"),      # after Fallen Angels (1995); glow: the old wide-angle lens with its attachment, colourless
+    ("angelsmono", "Angels Mono", "fujifilm_f500", 3200, "ilford_multigrade_3", .11, (.08, .08, .08), "angels mono"),
     ("mono400", "Mono 400", "kodak_vision3_500t", 5500, GRADE2, .17, (.02, .02, .02), "mono"),
     ("inverse500", "Inverse 500T", "kodak_vision3_500t", 3200, PREMIER, .105, (.0001, .003, .011), "inverse"),
 ]
-ISO = dict(twilight640=640, night500=500, cine500=500, day250=250, day50=50, fuji200=200, fuji400h=400, mono400=400, inverse500=500, redscale=200)
+ISO = dict(twilight640=640, night500=500, cine500=500, day250=250, day50=50, fuji200=200, fuji400h=400, mono400=400, inverse500=500, redscale=200, angels500=500, angelsmono=500)
 BARE, BACK = (.47, .07, .004), (.47, .04, .004)      # Twilight and Redscale; no layer against halation at all: measured around lamps in AaronFilm's Twilight; its halo is that of a 125 um base
 def solved(name, glow, crystal=1.):
     """a film from physical.json: curves solved from the grey scale it has to have, everything else real or fitted"""
@@ -22,11 +24,22 @@ def solved(name, glow, crystal=1.):
     r.update(inhibit=K.tolist(), lamp=lamp.tolist(), print_contrast=float(hard), mid=base[3], base_um=125.)
     if name == "redscale": r["turned"] = dict(zip(("absorb", "yellow", "blue"), map(float, v[20:23])))
     return r
+def angels_base():
+    """Angels 500T before it is told what light to call normal: balanced for 4200 K, neutral print"""
+    file, _, prof, light, paper, mid, glow, special = next(x for x in FILMS if x[0] == "angels500"); r = me.film(file, prof, paper, light, glow, special); r.update(print_contrast=1., mid=mid, light=4200); return r
+NEON = (0., .179, .249)      # the one filter in the printer that makes neon-lit walls, tunnels and lamps look as in 59 frames of Fallen Angels (tests/evidence_angels.py)
+DARK = .18      # and printed that much darker: half of all the frames show lies below L* 12
+def neon(r, colour):
+    """What the app calls neutral light becomes the light of a neon tube: each layer gets as much light as a tube would give it, and the print keeps the filter found above"""
+    r["light"] = 4200; r["tint"] = NEON if colour else (0., 0., 0.); f = m.build(r); S = f["sees"] / sp.planck(4200.)[:, None]; eye = sp.cmf()[:, 1]; W = sp.planck(4200.); gain = (me.F2 @ S) / (me.F2 @ eye) * (W @ eye) / (W @ S); lamp = f["lamp_gain"]; del r["tint"]
+    for l, g in zip(r["layers"], gain): l["speed"] += float(np.log2(g))
+    r["tint"] = (lamp - m.build(r)["lamp_gain"] + DARK).tolist()      # as what is added to a neutral print, so that brightness and another paper can still be chosen
 def all():
     o = []
     for file, name, prof, light, paper, mid, glow, special in FILMS:
         if special == "solved": r = solved(file, glow)
         else: r = me.film(file, prof, paper, light, glow, special); r.update(print_contrast=1., mid=mid)
+        if special.startswith("angels"): neon(r, special == "angels"); r.update(tinted=True, mood=.3)
         o.append((file, name, r))
     t = solved("twilight640", BARE); t["fixed"] = True; t["grain"] = ph.GRAIN["twilight640"][0]; o.insert(0, ("twilight640", "Twilight 640T", t)); b = solved("redscale", BACK); b["fixed"] = True; b["grain"] = ph.GRAIN["redscale"][0]; o.append(("redscale", "Redscale", b))
     for file, _, r in o:      # large crystals: 2.6 um in Kodak's film of ISO 450, 4.0 at ISO 750 (EP 0969318); with equal thickness their area, and so the speed, grows with the square of the width

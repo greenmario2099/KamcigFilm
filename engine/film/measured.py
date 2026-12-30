@@ -8,6 +8,12 @@ MTF = {"day250": dict(r=[1, 1, .98, .89, .78, .58, .42, .31, .24, .195, .16], g=
        "mono400": dict.fromkeys("rgb", [1.06, 1.08, 1.10, 1.08, 1.02, .87, .72, .54, .39, .26, .17])}
 GRAIN = {"day250": [([0, .02, .16, .41, .68, .94, 1.2, 1.45, 1.79], [.0049, .0059, .0102, .0079, .0061, .0055, .0053, .0047, .0042]), ([0, .02, .16, .32, .48, .80, 1.10, 1.42, 1.73, 1.97, 2.10], [.0050, .0068, .0108, .0094, .0080, .0061, .0065, .0072, .0062, .0053, .0047]), ([0, .04, .10, .20, .35, .49, .65, 1.10, 1.41, 1.68, 1.88, 2.0], [.0113, .0146, .0166, .0158, .0158, .0135, .0125, .0139, .0127, .0110, .0087, .0060])],
          "day50": [([0, .02, .09, .22, .50, .76, 1.04, 1.3, 1.55, 1.82], [.0020, .0040, .0066, .0059, .0049, .0047, .0046, .0039, .0032, .0025]), ([0, .02, .18, .32, .55, .85, 1.16, 1.44, 1.75, 2.01], [.0020, .0040, .0068, .0060, .0047, .0043, .0045, .0048, .0044, .0031]), ([0, .10, .20, .35, .58, .90, 1.18, 1.45, 1.74, 1.90, 1.98], [.0034, .0123, .0116, .0093, .0104, .0088, .0088, .0083, .0066, .0056, .0047])]}
+# Fujicolor F-500, type 8570 of 1991 (Fujifilm Research & Development 45, 2000, figures 9 and 11, and data sheet KB-813E of its successor 8572): green layer measured, the others in the proportions
+# of Kodak's film of the same speed. Sharpness: contrast transfer of the successor turned into MTF, less the 5 % by which the older film lies below it
+F500_GREEN = ([0, .10, .32, .57, .77, 1.05, 1.5], [.0145, .0180, .0140, .0105, .0090, .0085, .0083]); GRAIN["angels500"] = [(F500_GREEN[0], [v * k for v in F500_GREEN[1]]) for k in (.76, 1., 2.3)]; GRAIN["angelsmono"] = GRAIN["angels500"]
+MTF["angels500"] = MTF["angelsmono"] = dict.fromkeys("rgb", [1.02, 1.0, .82, .66, .50, .32, .22, .15, .10, .07, .05])
+# CIE illuminant F2, a cool white fluorescent tube ("neon light"), 380 to 780 nm
+F2 = np.array([1.18,1.48,1.84,2.15,3.44,15.69,3.85,3.74,4.19,4.62,5.06,34.98,11.81,6.27,6.63,6.93,7.19,7.40,7.54,7.62,7.65,7.62,7.62,7.45,7.28,7.15,7.05,7.04,7.16,7.47,8.04,8.88,10.01,24.88,16.64,14.59,16.16,17.56,18.62,21.47,22.79,19.29,18.66,17.73,16.54,15.21,13.80,12.36,10.95,9.65,8.40,7.32,6.31,5.43,4.68,4.02,3.45,2.96,2.55,2.19,1.89,1.64,1.53,1.27,1.10,.99,.88,.76,.68,.61,.56,.54,.51,.47,.47,.43,.46,.47,.40,.33,.27])
 EYE = np.array([.25, .65, .10])      # what red, green and blue layers add to the visual density that a single granularity value describes
 def value(g, d=1.0): return 1000 * np.sqrt(sum((w * np.interp(d, *c)) ** 2 for w, c in zip(EYE, g)))
 # Fujifilm states one value, 4 at density 1.0 for both films; how it divides among the layers is an estimate after 250D
@@ -21,9 +27,14 @@ def scatter(profile, file):
 def film(file, profile, paper, light, hal, special=""):
     r = m.copy_of(profile, paper, light, 400, 1., hal); v = scatter(profile, file); L = r["layers"]
     for i, l in enumerate(L): l.update(tail_share=float(v[i][0]), core=float(v[i][1]), tail=float(v[i][2])); l["grain"] = GRAIN[file][i] if file in GRAIN else None
-    if file.startswith("fuji"): r["base_um"] = 122.      # cellulose triacetate, as published
+    if file.startswith(("fuji", "angels")): r["base_um"] = 122.      # cellulose triacetate, as published
     if file == "fuji400h":      # sensitivity published; that it holds the red layer back is its purpose, how strongly is an estimate
         m.add_layer(r, "cyan", start=1, inhibit_to=[.25, 0, 0], sees=CYAN, speed=-1., density=.25)
+    if special.startswith("angels"):      # Fallen Angels, 1995: cinema frame of 1.85:1, developed longer than usual (steeper by 20 %, set by the range of tones in the frames); the older film's couplers hold back less, colours are 5 to 10 % weaker (figure 12)
+        r["width_mm"] = 21.95; r["inhibit"] = (np.array(r["inhibit"]) * .85).tolist()
+        for l in L: l["contrast"] = 1.2
+        if special == "angels mono":      # spoiled scenes: far too little light, copied onto hard black-and-white film, which only sees blue and green
+            for l in L: l["speed"] = -1.5
     if special == "inverse": a, b = L[0]["like"], L[2]["like"]; L[0]["like"], L[2]["like"] = b, a
     if special == "mono":      # Tri-X 400. Contrast index 0.56 and speed as published: density 0.1 lies 1.05 (log) below middle grey
         x = m.FINE; d = .58 * .25 * np.log1p(np.exp((x + 1.0) / .25)); d = 2.6 * (1 - np.exp(-(d / 2.6) ** 1.0 - .5 * (d / 2.6) ** 2)); l = L[1]

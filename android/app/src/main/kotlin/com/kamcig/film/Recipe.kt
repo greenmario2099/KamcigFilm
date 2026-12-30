@@ -12,7 +12,7 @@ import kotlin.math.pow
 /** Places in the list of numbers that makes up a film, as in engine/host/maker.h. */
 object At {
     const val LAYERS = 0; const val PAPER0 = 1; const val PAPER1 = 2; const val LIGHT = 3; const val MID0 = 4; const val MID1 = 5; const val BASE_UM = 6; const val PLATE = 7; const val WIDTH = 8; const val LAMP_SET = 9; const val LAMP = 10
-    const val TURNED = 13; const val ABSORB = 14; const val YELLOW = 15; const val BLUE = 16; const val BASE = 17; const val GRAIN = 18; const val PUNCH = 19; const val AUTO = 20; const val REBUILD = 21; const val MOOD = 25; const val HEAD = 32
+    const val TURNED = 13; const val ABSORB = 14; const val YELLOW = 15; const val BLUE = 16; const val BASE = 17; const val GRAIN = 18; const val PUNCH = 19; const val AUTO = 20; const val REBUILD = 21; const val PLAIN = 24; const val MOOD = 25; const val LAMP_MID = 26; const val HEAD = 32
     const val SENS = 0; const val PEAK = 1; const val WIDE = 2; const val SHIFT = 3; const val CURVE = 4; const val SPEED = 5; const val CONTRAST = 6; const val DENSITY = 7; const val DYE = 8; const val DYE_PEAK = 9; const val DYE_WIDE = 10; const val DYE_SHIFT = 11; const val DYE_AMOUNT = 12
     const val GRAINS = 13; const val CRYSTAL = 14; const val CRYSTAL0 = 15; const val COVERAGE = 16; const val SPREAD = 17; const val CLOUD = 18; const val CORE = 19; const val TAIL = 20; const val TAIL_SHARE = 21; const val HALATION = 22; const val LAYER = 32
     const val MOST = 6; const val COUPLE = HEAD + MOST * LAYER; const val SIZE = COUPLE + MOST * MOST

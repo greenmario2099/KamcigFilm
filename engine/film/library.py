@@ -25,8 +25,8 @@ def paper(name):
     n = len(E); E, D = np.pad(E, (0, 128 - n), mode="edge"), np.pad(D, ((0, 128 - n), (0, 0)), mode="edge"); return PAPER.put(name, text(name, 32) + struct.pack("<2if", 2 if q.silver else int(q.cinema), n, 3200. if name == "kodak_2383" else 3000.) + f(E) + f(D) + f(pr["base"]) + f(pr["sens"]) + f(pr["dye"]))
 def numbers(id_, r, papers, look):
     """a recipe as the list of numbers that host/maker.h reads"""
-    v = np.zeros(HEAD + MOST * SIZE + MOST * MOST); t = r.get("turned") or {}; lamp = r.get("lamp"); L = r["layers"]; n = len(L)
-    v[:26] = [n, paper(papers[0][0]), paper(papers[1][0]), r["light"], papers[0][1], papers[1][1], r["base_um"], r["plate"], r["width_mm"], lamp is not None, *(lamp if lamp is not None else (0, 0, 0)), bool(t), t.get("absorb", 0), t.get("yellow", 0), t.get("blue", 0), BASE.names.index(r["base_of"]), *look]
+    v = np.zeros(HEAD + MOST * SIZE + MOST * MOST); t = r.get("turned") or {}; lamp = r.get("lamp"); tint = r.get("tint"); L = r["layers"]; n = len(L)
+    v[:26] = [n, paper(papers[0][0]), paper(papers[1][0]), r["light"], papers[0][1], papers[1][1], r["base_um"], r["plate"], r["width_mm"], 1 if lamp is not None else 2 if tint is not None else 0, *(lamp if lamp is not None else tint if tint is not None else (0, 0, 0)), bool(t), t.get("absorb", 0), t.get("yellow", 0), t.get("blue", 0), BASE.names.index(r["base_of"]), *look]
     for i, l in enumerate(L):
         like, c = l["like"]; here = f"{like}/{COLOUR[c]}"; own = f"{id_}/{l['name']}"; s = SENS.put(own, text(own, 32) + f(l["sees"])) if l.get("sees") is not None else SENS.names.index(here); k = "rgb"[c]
         if l.get("curve") is not None: q = curve(own, l["curve"])
@@ -36,17 +36,17 @@ def numbers(id_, r, papers, look):
         v[HEAD + i * SIZE:][:23] = [s, l["peak"] or 0, l["width"], l["shift"], q, l["speed"], l["contrast"], l["density"], DYE.names.index(f"{l['dye_like'][0]}/{COLOUR[l['dye_like'][1]]}"), l["dye_peak"] or 0, l["dye_width"], l["dye_shift"], l["dye"], g, l["crystal"], l["crystal0"], l["coverage"], l["spread"], l["cloud"], l["core"], l["tail"], l["tail_share"], l["halation"]]
         v[HEAD + MOST * SIZE + i * MOST:][:n] = np.array(r["inhibit"])[i]
     return v
-EXTRA = ["kodak_portra_400", "kodak_portra_160", "kodak_portra_800", "kodak_gold_200", "kodak_ektar_100", "kodak_vision3_500t", "kodak_vision3_250d", "kodak_vision3_50d", "fujifilm_c200", "fujifilm_pro_400h"]
+EXTRA = ["kodak_portra_400", "kodak_portra_160", "kodak_portra_800", "kodak_gold_200", "kodak_ektar_100", "kodak_vision3_500t", "kodak_vision3_250d", "kodak_vision3_50d", "fujifilm_c200", "fujifilm_pro_400h", "fujifilm_f500"]
 # soft and hard paper of the Punch slider, and where the slider starts (the user's choice: normal paper for Pro 400H, C200 and Mono, hard paper for the rest)
 CINEMA = (("kodak_2383", .12), ("kodak_2393", .105)); FUJI = ((films.FUJI, .17), (films.ULTRA, .135)); SILVER = (("ilford_multigrade_2", .17), ("ilford_multigrade_4", .135))
-SHELF = dict(twilight640=(CINEMA, 0), night500=(CINEMA, 0), redscale=(CINEMA, 0), cine500=(CINEMA, 1), day250=(CINEMA, 1), day50=(CINEMA, 1), inverse500=(CINEMA, 1), fuji200=(FUJI, 0), fuji400h=(FUJI, 0), mono400=(SILVER, 0))
-NOTE = dict(twilight640="Rosy light, purple shadows, red glow", night500="Tungsten film with a warm glow around lights", cine500="Clean tungsten cinema film", day250="Cinema film for daylight", day50="Finest grain, made for sun", fuji200="Everyday Fuji green", fuji400h="Cool and gentle, with a fourth layer", mono400="Black and white, like Tri-X", inverse500="Colours swapped, red turns blue", redscale="Loaded back to front, black to red to yellow")
+SHELF = dict(twilight640=(CINEMA, 0), night500=(CINEMA, 0), redscale=(CINEMA, 0), cine500=(CINEMA, 1), day250=(CINEMA, 1), day50=(CINEMA, 1), inverse500=(CINEMA, 1), fuji200=(FUJI, 0), fuji400h=(FUJI, 0), mono400=(SILVER, 0), angels500=((("fujifilm_fcp", .09), ("kodak_2393", .08)), 0), angelsmono=((("ilford_multigrade_3", .11), ("ilford_multigrade_4", .16)), 0))
+NOTE = dict(twilight640="Rosy light, purple shadows, red glow", night500="Tungsten film with a warm glow around lights", cine500="Clean tungsten cinema film", day250="Cinema film for daylight", day50="Finest grain, made for sun", fuji200="Everyday Fuji green", fuji400h="Cool and gentle, with a fourth layer", mono400="Black and white, like Tri-X", angels500="Neon nights after Fallen Angels: green tubes, amber lamps, deep black", angelsmono="Fallen Angels' spoiled scenes on hard black-and-white film", inverse500="Colours swapped, red turns blue", redscale="Loaded back to front, black to red to yellow")
 def write():
     for p in EXTRA: real(p)
-    for p in ("kodak_portra_endura", "kodak_supra_endura", "kodak_ultra_endura", films.FUJI, "kodak_2383", "kodak_2393", *(f"ilford_multigrade_{g}" for g in ("00", "0", "1", "2", "3", "4", "5"))): paper(p)
+    for p in ("kodak_portra_endura", "kodak_supra_endura", "kodak_ultra_endura", films.FUJI, "kodak_2383", "kodak_2393", "fujifilm_fcp", *(f"ilford_multigrade_{g}" for g in ("00", "0", "1", "2", "3", "4", "5"))): paper(p)
     o = []
     for id_, name, r in films.all():
-        papers, punch = SHELF[id_]; fixed = bool(r.get("fixed")); v = numbers(id_, r, papers, [r.get("grain", 1.), punch, not fixed, 1, 0 if fixed else 2, 0 if fixed else .5, fixed, .25]); o.append(text(id_, 24) + text(name, 40) + text(NOTE[id_], 72) + f(v))
+        papers, punch = SHELF[id_]; fixed = bool(r.get("fixed")); v = numbers(id_, r, papers, [r.get("grain", 1.), punch, not fixed, 1, 0 if fixed else 2, 0 if fixed else .5, int(fixed) + 2 * bool(r.get("tinted")), r.get("mood", .25)]); o.append(text(id_, 24) + text(name, 40) + text(NOTE[id_], 72) + f(v))
     eye = sp.cmf() * sp.planck(5400.)[:, None]; b = b"LIB1" + struct.pack("<8i", *(len(s.names) for s in (SENS, DYE, BASE, CURVE, GRAIN, PAPER)), len(o), 0) + f(m.BASIS) + f(eye) + b"".join(b"".join(s.data) for s in (SENS, DYE, BASE, CURVE, GRAIN, PAPER)) + b"".join(o)
     open(OUT, "wb").write(b); return len(b), [len(s.names) for s in (SENS, DYE, BASE, CURVE, GRAIN, PAPER)], len(o)
 if __name__ == "__main__": print(write())

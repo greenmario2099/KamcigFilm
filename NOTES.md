@@ -1,6 +1,11 @@
 # Working notes (for whoever continues this)
 
-**State, 30 December 2026, 0.8** (versionCode 9). On the PC everything passes: 70 app tests, 36 engine checks, no lint errors. Final engine proven on the S23 Ultra (18 of 18 pictures). The app was tried there one build earlier (film made, saved, used, changed, deleted; HDR TIFF; night photos with four lenses); viewfinder speed with a four-layer film and the film creator of the final build are still to be seen, because the user was using the phone. The release build is installed there. Never run on: S22, S24 Ultra.
+**State, 30 December 2026, 0.9** (versionCode 10). On the PC everything passes: 73 app tests, 36 engine checks, no lint errors. The engine is proven on the S23 Ultra (21 of 21 pictures, the two new films included). The app 0.9 itself has not run on a phone yet: the S23 Ultra was in use, and 0.8 is installed there. Still to be seen on a phone: the two new films in the viewfinder, viewfinder speed with a four-layer film, the film creator of the final build. Never run on: S24 Ultra. The S22 has only run builds before 0.6.1.
+
+**New in 0.9:** Angels 500T and Angels Mono, after the film "Fallen Angels" (results/evidence/angels.txt has sources, estimates and what was matched to frames).
+- `data/films.json` holds Fujicolor F-500, read from Fujifilm's data sheet; `neon` in film/films.py makes neon light the film's neutral and sets the print's filter; `tinted` in film.h keeps the green of neon light (switch "Green tint" in the film creator, bit 2 of `At.PLAIN`).
+- The print's filters are stored as an offset from a neutral print (`R_LAMP_SET` = 2). Twilight, Redscale and Night 500T have fixed values (1); there the Brightness ring of the film creator did nothing in 0.8. It now notes in `R_LAMP_MID` which brightness the filters were made for, and maker.h moves them along.
+- Never commit frames of the film. If the user finds the films too dark: `DARK` in films.py.
 
 **New in 0.8:** films made of physical properties, and a film creator.
 - **Where a film comes from:** `film/films.py` says what each film is, `film/physical.py` solves Twilight, Redscale and Night 500T (results in physical.json, `physical.py fit <film>` goes on from there), `film/library.py` writes assets/library.bin, `build/makefilm.exe assets/library.bin assets/stocks` makes the ten film files. After a change of any of these: library.py, makefilm, `checktest assets write`, `tests/all.sh reference`. `film/maker.py` is the exact model, `host/maker.h` the same in C, also used by the app.

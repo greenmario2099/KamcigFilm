@@ -159,7 +159,7 @@ internal val turnedKnobs = listOf(
     even("Yellow filter", "Density of the filter that now protects the blue layer", 0f, 3f, .05f, 5, { it[At.YELLOW] }, { r, v -> r.with(At.YELLOW, v) }) { "%.2f".format(it) },
     even("Blue light", "How much blue the red and green layers catch without that filter", 0f, 2f, .05f, 5, { it[At.BLUE] }, { r, v -> r.with(At.BLUE, v) }, ::percent))
 internal val printKnobs = listOf(
-    even("Brightness", "How bright middle grey is printed", .04f, .4f, .005f, 10, { it[At.MID0] }, { r, v -> r.with(At.MID1, r[At.MID1] * v / r[At.MID0]).with(At.MID0, v) }, ::percent),
+    even("Brightness", "How bright middle grey is printed", .04f, .4f, .005f, 10, { it[At.MID0] }, { r, v -> (if (r[At.LAMP_SET] == 1f && r[At.LAMP_MID] == 0f) r.with(At.LAMP_MID, r[At.MID0]) else r).with(At.MID1, r[At.MID1] * v / r[At.MID0]).with(At.MID0, v) }, ::percent),      // filters with fixed values: note the brightness they were made for, so that they can follow
     even("Paper", "Mixes soft and hard paper. The Punch slider starts here", 0f, 1.5f, .05f, 10, { it[At.PUNCH] }, { r, v -> r.with(At.PUNCH, v) }, ::percent),
     lamp(0, "Cyan–Red", "Colour filter in the enlarger"), lamp(1, "Magenta–Green", "Colour filter in the enlarger"), lamp(2, "Yellow–Blue", "Colour filter in the enlarger"))
 /** The enlarger's filters. Films that find their neutral grey by themselves keep doing so; the ring then adds to it. */
@@ -168,9 +168,10 @@ private val WIDTHS = listOf(36f to "35 mm", 56f to "6 × 4.5", 70f to "6 × 7", 
 internal val filmPicks = listOf(
     Pick("Negative", { r -> WIDTHS.minBy { abs(it.first - r[At.WIDTH]) }.second }) { r -> val i = WIDTHS.indices.minBy { abs(WIDTHS[it].first - r[At.WIDTH]) }; r.with(At.WIDTH, WIDTHS[(i + 1) % WIDTHS.size].first) },
     Pick("Loaded", { r -> if (r[At.TURNED] > 0) "Back to front" else "Normal" }) { r -> if (r[At.TURNED] > 0) r.with(At.TURNED, 0f) else r.with(At.TURNED, 1f).let { if (it[At.ABSORB] == 0f) it.with(At.ABSORB, .9f).with(At.YELLOW, 1f).with(At.BLUE, 1.2f) else it } },
+    Pick("Green tint", { r -> if (r[At.PLAIN].toInt() and 2 != 0) "Kept" else "Removed" }) { r -> r.with(At.PLAIN, (r[At.PLAIN].toInt() xor 2).toFloat()) },      // of neon light, as far as Mood lets the light's colour through
     Pick("Metering", { r -> if (r[At.AUTO] > 0) "Auto" else "As shot" }) { r -> r.with(At.AUTO, if (r[At.AUTO] > 0) 0f else 1f) })
 /** Papers by the names people know. */
-internal fun paper(id: String) = when (id) { "kodak_portra_endura" -> "Portra Endura"; "kodak_supra_endura" -> "Supra Endura"; "kodak_ultra_endura" -> "Ultra Endura"; "fujifilm_crystal_archive_typeii" -> "Crystal Archive"; "kodak_2383" -> "Cinema 2383"; "kodak_2393" -> "Premier 2393"; else -> if (id.startsWith("ilford_multigrade_")) "Black-white ${id.removePrefix("ilford_multigrade_")}" else id }
+internal fun paper(id: String) = when (id) { "kodak_portra_endura" -> "Portra Endura"; "kodak_supra_endura" -> "Supra Endura"; "kodak_ultra_endura" -> "Ultra Endura"; "fujifilm_crystal_archive_typeii" -> "Crystal Archive"; "kodak_2383" -> "Cinema 2383"; "kodak_2393" -> "Premier 2393"; "fujifilm_fcp" -> "Fuji F-CP"; else -> if (id.startsWith("ilford_multigrade_")) "Black-white ${id.removePrefix("ilford_multigrade_")}" else id }
 internal fun printPicks(p: Parts) = listOf(At.PAPER0 to "Soft paper", At.PAPER1 to "Hard paper").map { (at, name) -> Pick(name, { r -> paper(p.paper.getOrElse(r[at].toInt()) { "" }) }) { r -> r.with(at, ((r[at].toInt() + 1) % p.paper.size).toFloat()) } } +
     Pick("Filters", { r -> if (r[At.LAMP_SET] == 0f) "Neutral" else "By hand" }) { r -> if (r[At.LAMP_SET] == 0f) r.with(At.LAMP_SET, 2f) else r.with(At.LAMP_SET, 0f).with(At.LAMP, 0f).with(At.LAMP + 1, 0f).with(At.LAMP + 2, 0f) }
 
