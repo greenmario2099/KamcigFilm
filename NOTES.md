@@ -44,6 +44,7 @@
 **Open offer to the user:** the other colour films look alike partly because of the punchy print (6.8 units apart in the natural print, 4.3 in the punchy one; Twilight is 14 away). A higher share of each film's own character was offered, no answer yet.
 
 ## Rules
+- The project is under git since 30 December 2026: private repository https://github.com/greenmario2099/KamcigFilm, branch main. Every version sent to the user gets a tag (v0.6.1 was the first). `.gitignore` keeps out personal photos (`testdata/from_*` and pictures made from them), test photos, APKs and keys; look at `git status` before every commit, above all for new pictures. The repository stays private.
 - User's rules: quality at least equal to AaronFilm, ideally clearly better; at least 50x faster; prove every function is the best choice and document it (DECISIONS.md); all AaronFilm features including Pro ones plus useful extras (FEATURES.md); auto white balance on by default; private use on S23 Ultra and S22 (Exynos).
 - On the phones only our own app and temporary test files, which are removed again. Never touch the user's own photos in the app, not even to look at them.
 - Other devices may hang on the PC (a VR headset did): all scripts pick the Galaxy phone by its model. Set ANDROID_SERIAL when calling adb by hand.
