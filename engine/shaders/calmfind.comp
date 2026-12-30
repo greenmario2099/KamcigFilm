@@ -8,7 +8,7 @@ layout(local_size_x = 8, local_size_y = 8) in;
 layout(set = 0, binding = 1, std430) readonly buffer In { f16vec4 light[]; };
 layout(set = 0, binding = 2, std430) writeonly buffer Out { f16vec4 stat_[]; };     // mean colour difference (2), mean size of it, detail
 layout(set = 0, binding = 3, std430) writeonly buffer Gu { vec4 guide[]; };         // brightness, expected noise variance of both colour differences and of green
-layout(set = 0, binding = 4) uniform sampler2D shading;
+TABLE2(shading, 4)
 float G(ivec2 p) { p = clamp(p, ivec2(0), size.xy - 1); return float(light[p.y * size.x + p.x].y); }
 void main() {
     ivec2 n = (size.xy + 3) / 4, g = ivec2(gl_GlobalInvocationID.xy); if (any(greaterThanEqual(g, n))) return;
@@ -18,7 +18,7 @@ void main() {
         s += vec4(d, length(d), abs(4.0 * c.y - G(p + ivec2(1, 0)) - G(p - ivec2(1, 0)) - G(p + ivec2(0, 1)) - G(p - ivec2(0, 1)))); m += c.y;
     }
     s.xyz /= 16.0; m /= 16.0; stat_[g.y * n.x + g.x] = f16vec4(s.xyz, 0.015625 * s.w / max(m, 1e-3));
-    vec4 k = textureLod(shading, (vec2(g) * 4.0 + 2.0) / vec2(size.xy) * gainMap.zw + gainMap.xy, 0.0), v; vec3 var = vec3(0), cnt = vec3(0), rgb = max(vec3(m + s.x, m, m + s.y), vec3(0));
+    vec4 k = shadingAt((vec2(g) * 4.0 + 2.0) / vec2(size.xy) * gainMap.zw + gainMap.xy), v; vec3 var = vec3(0), cnt = vec3(0), rgb = max(vec3(m + s.x, m, m + s.y), vec3(0));
     for (int i = 0; i < 4; ++i) { int c = size.z >> (2 * i) & 3; var[c] += noiseS[i] * k[i] * rgb[c] + noiseO[i] * k[i] * k[i]; cnt[c] += 1.0; }
     var /= cnt; guide[g.y * n.x + g.x] = vec4(m, vec2(var.x + var.y, var.z + var.y) * cam2exp[1].w, var.y);
 }

@@ -6,10 +6,10 @@ android {
     ndkVersion = "28.2.13676358"
     defaultConfig {
         applicationId = "com.kamcig.film"
-        minSdk = 36                       // both phones run Android 16 or newer
+        minSdk = 29                       // Android 10: the first with the gallery as this app uses it
         targetSdk = 37
-        versionCode = 7
-        versionName = "0.6.1"
+        versionCode = 8
+        versionName = "0.7"
         ndk { abiFilters += "arm64-v8a" }
         externalNativeBuild { cmake { arguments += "-DANDROID_STL=none" } }
     }

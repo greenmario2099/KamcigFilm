@@ -1,5 +1,6 @@
 package com.kamcig.film.ui
 
+import androidx.core.location.LocationManagerCompat
 import android.annotation.SuppressLint
 import android.graphics.ImageDecoder
 import android.hardware.Sensor
@@ -270,4 +271,4 @@ private fun <T> List<T>.nearest(v: Double?, number: (T) -> Double?): Int = if (v
 @Composable private fun room(app: KamcigApp): String? { val left by produceState(Int.MAX_VALUE, app.library.photos.size) { value = withContext(Dispatchers.IO) { ((app.library.free - 300_000_000) / 35_000_000).toInt() } }; return when { left <= 0 -> "Storage full"; left < 60 -> "Room for $left photos"; else -> null } }
 @Composable private fun warm(context: android.content.Context): String? { val s by produceState(0) { val p = context.getSystemService<PowerManager>(); while (true) { value = p?.currentThermalStatus ?: 0; delay(4000) } }; return when { s >= PowerManager.THERMAL_STATUS_SEVERE -> "Phone is hot"; s >= PowerManager.THERMAL_STATUS_MODERATE -> "Phone is warm"; else -> null } }
 @SuppressLint("MissingPermission") private fun locate(app: KamcigApp, box: CameraBox) { if (!app.settings.location || app.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED) { box.place = null; return }
-    runCatching { app.getSystemService<LocationManager>()?.getCurrentLocation(LocationManager.FUSED_PROVIDER, null, app.mainExecutor) { box.place = it } } }
+    runCatching { app.getSystemService<LocationManager>()?.let { m -> LocationManagerCompat.getCurrentLocation(m, if (android.os.Build.VERSION.SDK_INT >= 31) LocationManager.FUSED_PROVIDER else LocationManager.GPS_PROVIDER, null as android.os.CancellationSignal?, app.mainExecutor) { box.place = it } } } }

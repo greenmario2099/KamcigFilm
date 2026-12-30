@@ -17,7 +17,8 @@ import kotlin.math.roundToInt
 /** One lens that delivers RAW. [open] is the camera to open for it; some lenses are only reachable through a group of lenses. */
 class Lens(val id: String, val open: String, val c: CC) {
     val front = c[CC.LENS_FACING] == CM.LENS_FACING_FRONT
-    val size: Size = c[CC.SCALER_STREAM_CONFIGURATION_MAP]!!.getOutputSizes(ImageFormat.RAW_SENSOR).maxBy { it.width.toLong() * it.height }
+    /** RAW pictures of the size the engine develops pixel by pixel, see [fitting]. */
+    val size: Size = c[CC.SCALER_STREAM_CONFIGURATION_MAP]!!.getOutputSizes(ImageFormat.RAW_SENSOR).let { all -> all[fitting(all.map { it.width.toLong() * it.height })] }
     /** The smallest normal preview, only used to keep the phone's measuring awake. */
     val small: Size? = c[CC.SCALER_STREAM_CONFIGURATION_MAP]!!.getOutputSizes(ImageFormat.PRIVATE)?.filter { it.width >= 320 && it.height >= 240 }?.minByOrNull { abs(it.width * size.height - it.height * size.width).toLong() * 1000 / size.height + it.width * it.height / 100 }
     val focal = c[CC.LENS_INFO_AVAILABLE_FOCAL_LENGTHS]!!.first(); val aperture = c[CC.LENS_INFO_AVAILABLE_APERTURES]?.firstOrNull() ?: 0f
@@ -33,6 +34,8 @@ class Lens(val id: String, val open: String, val c: CC) {
     val focusModes = c[CC.CONTROL_AF_AVAILABLE_MODES] ?: intArrayOf(); val focusRegions = c[CC.CONTROL_MAX_REGIONS_AF] ?: 0; val lightRegions = c[CC.CONTROL_MAX_REGIONS_AE] ?: 0
     val steady = c[CC.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION]?.contains(CM.LENS_OPTICAL_STABILIZATION_MODE_ON) == true
     val shading = c[CC.STATISTICS_INFO_AVAILABLE_LENS_SHADING_MAP_MODES]?.contains(CM.STATISTICS_LENS_SHADING_MAP_MODE_ON) == true
+    /** Some phones even out dark corners before they hand out RAW pictures; doing it twice would make them too bright. */
+    val corrected = c[CC.SENSOR_INFO_LENS_SHADING_APPLIED] == true
 
     /** How much light it catches: sensor area divided by the square of the f-number. S23 Ultra, main lens: 25; S22: 15; ultrawide lenses about 5. */
     val grasp = c[CC.SENSOR_INFO_PHYSICAL_SIZE]!!.let { it.width * it.height / (aperture * aperture).coerceAtLeast(1f) }
@@ -45,8 +48,9 @@ class Lens(val id: String, val open: String, val c: CC) {
     /**
      * The ISO a RAW frame really has. Phones multiply their own pictures afterwards and state the ISO of those. On the S23 Ultra a RAW frame of the ultrawide or a tele lens never
      * holds more than ISO 400, whatever it states, and one of the main lens 6475 where it stated 31364. The S22 does multiply its RAW frames. results/evidence/phones.txt
+     * Other makers are taken at their word: Android asks them to state what the RAW picture holds.
      */
-    fun real(stated: Int) = real(stated, iso.last, realIso, cut)
+    fun real(stated: Int) = real(stated, iso.last, realIso, cut || !android.os.Build.MANUFACTURER.equals("samsung", true))
     /** Pictures per second the viewfinder may fall to in the dark: 15 are bright and still smooth. Night photos do not depend on it, they set their own time. */
     val rates: Range<Int>? = pace(c[CC.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES].orEmpty().map { it.lower..it.upper })?.let { Range(it.first, it.last) }
 
@@ -66,13 +70,18 @@ class Lens(val id: String, val open: String, val c: CC) {
     val cut get() = black.all { it < .5f }
 
     companion object {
+        /**
+         * Which of these picture sizes to take: the largest up to 16.7 MP, because the engine develops those pixel by pixel and can merge them at night. If all are larger, the smallest; then
+         * four pixels become one when a photo is developed.
+         */
+        internal fun fitting(pixels: List<Long>) = pixels.indices.filter { pixels[it] <= 16_777_216 }.maxByOrNull { pixels[it] } ?: pixels.indices.minBy { pixels[it] }
         internal fun real(stated: Int, last: Int, sensor: Int, honest: Boolean) = if (honest || stated <= sensor) stated else if (sensor >= last) stated.coerceAtMost(2 * sensor) else sensor
         internal fun steady(equivalent: Float, stabiliser: Boolean) = (100_000_000.0 * 24 / equivalent * (if (stabiliser) 1.0 else .5)).toLong()
         internal fun pace(all: List<IntRange>) = all.filter { it.last in 24..30 && it.first >= 10 }.let { l -> val top = l.maxOfOrNull { it.last }; l.filter { it.last == top }.minByOrNull { if (it.first < 15) 50 - it.first else if (it.first < it.last) it.first else 100 } }
         /** All lenses with RAW, back lenses from wide to long, then the front one. */
         fun all(m: CameraManager): List<Lens> {
             val listed = m.cameraIdList.toList(); val found = mutableListOf<Lens>()
-            fun raw(c: CC) = c[CC.REQUEST_AVAILABLE_CAPABILITIES]?.contains(CM.REQUEST_AVAILABLE_CAPABILITIES_RAW) == true && !c[CC.SCALER_STREAM_CONFIGURATION_MAP]?.getOutputSizes(ImageFormat.RAW_SENSOR).isNullOrEmpty() && c[CC.SENSOR_INFO_PHYSICAL_SIZE] != null
+            fun raw(c: CC) = c[CC.REQUEST_AVAILABLE_CAPABILITIES]?.contains(CM.REQUEST_AVAILABLE_CAPABILITIES_RAW) == true && !c[CC.SCALER_STREAM_CONFIGURATION_MAP]?.getOutputSizes(ImageFormat.RAW_SENSOR).isNullOrEmpty() && c[CC.SENSOR_INFO_PHYSICAL_SIZE] != null && c[CC.SENSOR_INFO_COLOR_FILTER_ARRANGEMENT] in 0..3      // no black-and-white or infrared cameras
             for (id in listed) { val c = m.getCameraCharacteristics(id); if (raw(c)) found += Lens(id, id, c); for (p in c.physicalCameraIds) if (p !in listed) runCatching { m.getCameraCharacteristics(p) }.getOrNull()?.takeIf(::raw)?.let { found += Lens(p, id, it) } }
             val one = mutableListOf<Lens>(); for (l in found.sortedWith(compareBy({ -it.size.width.toLong() * it.size.height }, { it.id != it.open }))) if (one.none { it.front == l.front && (it.focal == l.focal && it.aperture == l.aperture || abs(log2(it.equivalent / l.equivalent)) < .15f) }) one += l      // the same lens may be listed several times, also as a crop
             return one.sortedWith(compareBy({ it.front }, { it.equivalent }))

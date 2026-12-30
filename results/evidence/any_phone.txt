@@ -1,0 +1,30 @@
+THE GALAXY S24 ULTRA SHOWED WRONG PICTURES, AND WHAT THE APP DOES ABOUT PHONES WE DO NOT HAVE          30 December 2026, for version 0.7
+
+1. WHAT WAS SEEN. A screenshot of version 0.6.1 on a Galaxy S24 Ultra (Snapdragon 8 Gen 3, Adreno 750), viewfinder and last photo alike: nearly every pixel pure green, red, yellow or black, in
+   bands that follow brightness, speckled where there is noise.
+2. WHAT IT TELLS. Straight edges in the screenshot, as parts of the picture: across at 5.00, 6.02, 8.02, 8.98, 11.02 twelfths, down at 8.02, 9.02, 10.00, 10.98, 15.09 sixteenths. A picture of
+   12 x 16 cells is what the lens shading map of Snapdragon phones has (17 x 13 points). The app read that map as a texture, and the film curves and the print colours too. A wrong print table gives
+   every brightness a colour of its own, hence the bands; a wrong shading map breaks at its cells. Everything else, which reads ordinary memory, is right: objects are where they belong.
+3. RECREATED ON THE PC. Textures filled with garbage or in the wrong order give the same kind of picture; empty textures give black. Sensor data in the wrong byte order gives bands as well, but no
+   cells, so that is not it. Why the phone reads them wrong is not known; a search found no report of it. It has not been tried on that phone: nobody here has one.
+4. WHAT CHANGED. The self-check at the first start now tries four ways one after another and keeps the first that agrees with the PC: normal; small blocks; tables in ordinary memory instead of
+   textures (TABLE_DATA in shaders/common.glsl); both. Only on graphics chips where textures were seen to work (Adreno 740, Xclipse 920) do they come first; all other phones, the S24 Ultra
+   included, begin without them, because it is not known whether its fault shows itself at the very first start already. Its scene now has a lens shading map, which was missing. FILM_FAULT=texture makes the PC read textures wrong:
+      normal PC                      way 1, errors 0.00 (limit 1)
+      textures wrong                 way 3; ways 1 and 2 are off by 159, way 3 by 0.07
+      textures wrong, Vulkan 1.1     way 3, the same
+   Without textures the pictures are the same but for rounding in single pixels (mean 0.4 to 1.1 of 255 with grain) and just as fast on the PC:
+      12 MP Fuji Pro 400H 135 / 136 ms, Twilight 155 / 151, Daylight with filter 169 / 168, half size 76 / 77, preview 38 / 37 (with / without textures)
+   Both engines of the app now wait for one check. Before, the second could go on calculating the wrong way that the first had just ruled out.
+   If no way is right, the app says so at once, not only in Settings. Settings has a phone report to share: graphics chip, driver, all errors of the check, facts of every lens.
+5. OTHER THINGS TIED TO TWO PHONES, FOUND BY READING THE CODE AND WITH LINT
+      Android 16 was required            now Android 10; six calls replaced (lint). Not run on an older Android
+      newest ARM instructions            the compiler had used them nowhere (0 dot products, 0 half-precision sums), so plain ARMv8 is asked for
+      graphics chip without 16-bit       refused with a clear message instead of an error number
+      memory for special purposes        never picked any more
+      RAW already evened out             the lens shading map is not applied a second time (SENSOR_INFO_LENS_SHADING_APPLIED)
+      RAW of 48 or 50 MP                 one pixel out of four, exact (tests/check_large.py: 0.000 of 255 off). The app takes the 12 MP size where a phone offers both
+      black-and-white, infrared cameras  left out
+      stated ISO                         only Samsung phones are doubted; others are taken at their word
+      a command buffer per picture       was never given back: memory grew with every preview picture
+   Still needed: RAW from the camera (many cheaper phones give apps none; importing DNG files works there), 64 bits, Vulkan 1.1.

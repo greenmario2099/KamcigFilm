@@ -251,12 +251,16 @@ static FilmStock *stock_load(Film *f, const char *path) {
 // Three steps work in blocks of up to 32 x 32 pixels. That is fastest, but not every graphics chip allows blocks that large, and a faulty driver may stumble over them.
 // So they exist in a careful version with 16 x 16 as well. Which one is right for a phone, the self-check finds out (studio_check) and writes down.
 static int film_verdict(const char *dir) { char p[512]; snprintf(p, sizeof p, "%s/verdict", dir); FILE *f = fopen(p, "rb"); int v = 0; if (f) { if (fscanf(f, "%d", &v) != 1) v = 0; fclose(f); } return v; }
-static void film_tile(Film *f, int tile) {
-    char p[512]; f->tile = tile; for (int i = 0; i < S_COUNT; i++) { int two = !strcmp(STEP[i], "green") || !strcmp(STEP[i], "redblue") || !strcmp(STEP[i], "print"); if (f->spv[i] && !two) continue; free(f->spv[i]); snprintf(p, sizeof p, "%s/%s/%s%s.spv", f->dir, f->v.old ? "spv11" : "spv", STEP[i], two && tile == 16 ? "16" : ""); f->spv[i] = read_file(p, &f->spn[i]); memset(&f->pass[i], 0, sizeof f->pass[i]); }
+// Gives a film back that was loaded for another way of calculating. Its numbers (0.6 MB) stay behind; that happens a few times in the life of an app at most.
+static void stock_free(Film *f, FilmStock *s) { vk_free_img(&f->v, &s->curves); vk_free_img(&f->v, &s->look); vk_free_img(&f->v, &s->rainbow); free(s->pitch); free(s); }
+// The way this phone calculates right: tile = 32 or 16 pixels per block, plain = tables without textures. Films already loaded have to be loaded again afterwards.
+static void film_tile(Film *f, int tile, int plain) {
+    static const char *const TABLES = " raw bin expose calmfind linear filter inhibit print "; char p[512], name[24]; const int all_ = plain != f->v.plain; if (all_) { vk_free_img(&f->v, &f->shade); f->bound = 0; } f->tile = tile; f->v.plain = plain;
+    for (int i = 0; i < S_COUNT; i++) { int two = !strcmp(STEP[i], "green") || !strcmp(STEP[i], "redblue") || !strcmp(STEP[i], "print"); snprintf(name, sizeof name, " %s ", STEP[i]); const int table = strstr(TABLES, name) != 0; if (f->spv[i] && !two && !(table && all_)) continue; free(f->spv[i]); snprintf(p, sizeof p, "%s/%s/%s%s%s.spv", f->dir, f->v.old ? "spv11" : "spv", STEP[i], two && tile == 16 ? "16" : "", table && plain ? "t" : ""); f->spv[i] = read_file(p, &f->spn[i]); memset(&f->pass[i], 0, sizeof f->pass[i]); }
 }
 static Film *film_open(const char *dir) {                                   // dir holds spv/, stocks/ and p3.icc
     Film *f = calloc(1, sizeof *f); char p[512]; snprintf(f->dir, sizeof f->dir, "%s", dir); size_t cn = 0; void *c = 0; snprintf(p, sizeof p, "%s/pipelines.cache", dir); FILE *t = fopen(p, "rb"); if (t) { fseek(t, 0, SEEK_END); long k = ftell(t); fclose(t); if (k > 32) c = read_file(p, &cn); }
-    f->v = vk_open(c, cn); free(c); film_tile(f, vk_small(&f->v) || film_verdict(dir) == 16 ? 16 : 32);
+    f->v = vk_open(c, cn); free(c); { const int known = film_verdict(dir); film_tile(f, vk_small(&f->v) || known % 100 == 16 ? 16 : 32, known > 100); }
     snprintf(p, sizeof p, "%s/p3.icc", dir); f->icc = read_file(p, &f->icc_n); f->par = vk_buffer(&f->v, sizeof(Params), MEM_CONSTANT); f->quant = vk_buffer(&f->v, 512, MEM_UPLOAD); f->ring = vk_buffer(&f->v, 2 * PAIRS * (RING + 1) * 16, MEM_CONSTANT); f->cb = vk_cmd(&f->v); return f;
 }
 static void film_save_cache(Film *f) { size_t n = 0; char p[512]; vkGetPipelineCacheData(f->v.dev, f->v.cache, &n, 0); void *d = malloc(n); if (vkGetPipelineCacheData(f->v.dev, f->v.cache, &n, d) == VK_SUCCESS) { char q[560]; snprintf(p, sizeof p, "%s/pipelines.cache", f->dir); snprintf(q, sizeof q, "%s.%d.%zx", p, (int)getpid(), (size_t)f); FILE *o = fopen(q, "wb"); if (o) { size_t k = fwrite(d, 1, n, o); if (fclose(o) || k != n || rename(q, p)) remove(q); } } free(d); }      // written beside it and then put in its place: two engines may save at once, and an app can be closed at any moment

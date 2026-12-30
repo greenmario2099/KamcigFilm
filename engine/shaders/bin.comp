@@ -10,7 +10,7 @@
 layout(local_size_x = 8, local_size_y = 8) in;
 layout(set = 0, binding = 1, std430) readonly buffer Raw { uint raw[]; };
 layout(set = 0, binding = 2, std430) writeonly buffer Out { f16vec4 light[]; };
-layout(set = 0, binding = 3) uniform sampler2D shading;
+TABLE2(shading, 3)
 layout(set = 0, binding = 4, std430) writeonly buffer Aid { uint aid[]; };       // bits 0-15: detail over noise times 256; bits 16-18: red, green, blue burnt out
 shared vec4 around[100];                                                         // means of the 8 x 8 pixels of this group and of those around it
 void main() {
@@ -25,7 +25,7 @@ void main() {
     for (int y = 0; y < N; ++y) for (int x = 0; x < N; ++x) {
         uint i = uint((g.y * N + y) * source.x + g.x * N + x), w = raw[i >> 1]; float s = float((i & 1u) == 1u ? w >> 16 : w & 0xffffu); int k = (y & 1) * 2 + (x & 1); v[k] += s; v2[k] += s * s; most[k] = max(most[k], s);
     }
-    vec4 gain = textureLod(shading, (vec2(g) + 0.5) * float(N) / vec2(source.xy) * gainMap.zw + gainMap.xy, 0.0);
+    vec4 gain = shadingAt((vec2(g) + 0.5) * float(N) / vec2(source.xy) * gainMap.zw + gainMap.xy);
     float cnt = float(N * N) / 4.0; vec4 mean = v / cnt, spread = max(v2 / cnt - mean * mean, vec4(0)) * scale * scale, lin0 = (mean - black) * scale, noise = noiseS * max(lin0, vec4(0)) + noiseO + 1e-9, lost = step(vec4(0.985), (most - black) * scale / clipAt);
     float detail = 0.0; uint bits = 0u; for (int i = 0; i < 4; ++i) { int q = size.z >> (2 * i) & 3; if (q == 1) detail += 0.5 * spread[i] / noise[i]; if (lost[i] > 0.5) bits |= 1u << (16 + q); }
     aid[g.y * size.x + g.x] = uint(min(detail * 256.0, 65535.0)) | bits;

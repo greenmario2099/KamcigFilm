@@ -12,6 +12,8 @@ newer() { [ "$1" -nt "$2" ] || [ shaders/common.glsl -nt "$2" ] || [ shaders/par
 for s in shaders/*.comp tests/shaders/*.comp; do
   [ -f "$s" ] || continue; n=$(basename "$s" .comp); o=build/spv/$n.spv; newer "$s" "$o" && { $GL --target-env=vulkan1.2 -O -Ishaders "$s" -o "$o" & pids+=($!); }
   case $s in tests/*) continue;; esac; o=build/spv11/$n.spv; newer "$s" "$o" && { $GL --target-env=vulkan1.1 -O -Ishaders "$s" -o "$o" & pids+=($!); }
+  # and those that read tables also without textures, see TABLE_DATA in common.glsl
+  case $n in raw|bin|expose|calmfind|linear|filter|inhibit|print) for v in "" 11; do o=build/spv$v/${n}t.spv; e=$([ -z "$v" ] && echo 2 || echo 1); newer "$s" "$o" && { $GL --target-env=vulkan1.$e -O -Ishaders -DNOTEX "$s" -o "$o" & pids+=($!); }; if [ $n = print ]; then o=build/spv$v/print16t.spv; newer "$s" "$o" && { $GL --target-env=vulkan1.$e -O -Ishaders -DNOTEX -DGX=16 "$s" -o "$o" & pids+=($!); }; fi; done;; esac
   case $n in green|redblue) d=-DG=16;; print) d=-DGX=16;; *) continue;; esac
   for v in "" 11; do o=build/spv$v/${n}16.spv; newer "$s" "$o" && { $GL --target-env=vulkan1.$([ -z "$v" ] && echo 2 || echo 1) -O -Ishaders $d "$s" -o "$o" & pids+=($!); }; done
 done
@@ -21,4 +23,4 @@ for h in ${HOSTS:-vkrun}; do
 done
 for p in "${pids[@]}"; do wait $p; done
 # the app only ever sees shaders built together, so their shared parameter layout cannot drift apart
-mkdir -p assets/spv assets/spv11; for s in raw linear bin green redblue expose calmfind calmwide calm survey filter glowdown glowrow glow emulsion inhibit print dct green16 redblue16 print16; do for v in "" 11; do [ -f build/spv$v/$s.spv ] && cp build/spv$v/$s.spv assets/spv$v/; done; done
+mkdir -p assets/spv assets/spv11; for s in raw linear bin green redblue expose calmfind calmwide calm survey filter glowdown glowrow glow emulsion inhibit print dct green16 redblue16 print16 rawt bint exposet calmfindt lineart filtert inhibitt printt print16t; do for v in "" 11; do [ -f build/spv$v/$s.spv ] && cp build/spv$v/$s.spv assets/spv$v/; done; done

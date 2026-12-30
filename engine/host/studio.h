@@ -119,6 +119,9 @@ static void studio_noise(const uint16_t *raw, int stride, int w, int h, const in
 // exposures really compare; the S23 Ultra states ISO 31364 for frames that hold ISO 6475.
 static float studio_light(const uint16_t *raw, int stride, int w, int h, const float *black) { double s = 0; int n = 0; for (int y = 0; y + 1 < h; y += 32) for (int x = 0; x + 1 < w; x += 32) { const uint16_t *p = raw + (size_t)y * stride + x; s += p[0] - black[0] + p[1] - black[1] + p[stride] - black[2] + p[stride + 1] - black[3]; n += 4; } return n ? (float)(s / n) : 0; }
 
+// What this phone's graphics chip and driver are, and the way of calculating in use: for the report in Settings.
+static void studio_about(const Studio *s, char *to, size_t n) { snprintf(to, n, "%s\nway: blocks of %d, %s", s->f->v.about, s->f->tile, s->f->v.plain ? "no textures" : "textures"); }
+
 // ---- self-check ----
 // Graphics drivers make mistakes without saying so: the S23 Ultra's left out most of the picture until the shaders were written differently, and the S22's could not be tried
 // yet. So before its first photo the app develops a small calculated scene in three ways and compares it with what the PC got (check.bin, written by "checktest ... write").
@@ -129,13 +132,24 @@ static void studio_scene(uint16_t *px) {      // soft slopes, stripes, coloured 
 static int studio_compare(Studio *s, uint8_t *mean) {      // fills mean: colours of areas of 32 x 32 pixels, three pictures one after another
     static const struct { const char *film; int bin, filter; } way[3] = { { "night500", 1, 0 }, { "twilight640", 1, F_CASE }, { "day250", 4, 0 } }; Dng *g = &s->live; Dng keep = *g; memset(g, 0, sizeof *g); uint16_t *px = malloc(CHECK_W * CHECK_H * 2); studio_scene(px); g->w = CHECK_W; g->h = CHECK_H; g->stride = CHECK_W; g->px = px; g->frame = CHECK_W; g->orient = 1; g->white = 1023; g->iso = 100; g->ill1 = 21; g->ill2 = 17; g->bits = 16; g->focal = 6; g->exposure = .01f; g->has_noise = 1; strcpy(g->model, "check");
     for (int i = 0; i < 4; i++) { g->black[i] = 64; g->cfa[i] = i == 0 ? 0 : i == 3 ? 2 : 1; } for (int i = 0; i < 9; i++) { static const double cm[9] = { .9, -.3, -.1, -.4, 1.2, .2, -.1, .2, .6 }; g->cm1[i] = g->cm2[i] = cm[i]; g->cc1[i] = g->cc2[i] = i % 4 == 0; } for (int i = 0; i < 3; i++) { g->ab[i] = 1; g->neutral[i] = i == 0 ? .65 : i == 2 ? .55 : 1; g->noise[2 * i] = 1e-4; g->noise[2 * i + 1] = 1e-7; }
+    static float gain[4][13 * 17]; g->gm_w = 17; g->gm_h = 13; g->gm_org[0] = g->gm_org[1] = 0; g->gm_step[0] = 1. / 12; g->gm_step[1] = 1. / 16; for (int c = 0; c < 4; c++) { g->gain[c] = gain[c]; for (int i = 0; i < 13 * 17; i++) { const int x = i % 17 - 8, y = i / 17 - 6; gain[c][i] = 1 + (x * x + y * y) * (4 + c) / 512.f; } }      // a lens that gets darker towards the corners
     int ok = 1; Film *f = s->f; const Dng *was = f->dng; for (int w = 0; w < 3; w++) { FilmStock *t = studio_film(s, way[w].film); FilmSettings o = t->defaults; o.grain = 0; o.filter = way[w].filter; o.amount = o.body = 1; o.auto_exposure = 0; f->live = 0; f->dng = g; f->map_ok = 0; film_measured(f, 0, 0, 0, 0); film_use(f, way[w].bin, &o, 0); film_develop(f, t, &o, 0, 0); const uint8_t *p = f->px.p; if (!p) { ok = 0; break; } int z = 32 / way[w].bin; for (int a = 0; a < 24 * 18; a++) for (int c = 0; c < 3; c++) { long q = 0; for (int y = 0; y < z; y++) for (int x = 0; x < z; x++) q += p[4 * ((size_t)(a / 24 * z + y) * f->w + a % 24 * z + x) + c]; mean[w * CHECK_N + a * 3 + c] = (uint8_t)((q + z * z / 2) / (z * z)); } }
     f->dng = was; f->map_ok = 0; free(px); s->live = keep; return ok;
 }
-// 1: everything right. 2: right with small blocks, from now on this phone uses those. 0: wrong either way. In the fine stripes a rounding error may turn the direction of a line, on the
-// S23 Ultra in 1 of 50 areas; so up to 2 % of all values may be off as long as the mean is right to 0.75. What drivers do wrong, such as leaving out tiles, is far more. The answer is written down for the next start.
+// How far the phone is from what the PC got: 0 = the same, below 1 = right. In the fine stripes a rounding error may turn the direction of a line, on the S23 Ultra in 1 of 50 areas; so up
+// to 2 % of all values may be off as long as the mean is right to 0.75. What drivers do wrong, such as leaving out tiles or reading textures wrong, is far more.
+static float studio_error(Studio *s, const uint8_t *want) {
+    uint8_t *got = malloc(3 * CHECK_N); int off = 0; long sum = 0; const int ran = studio_compare(s, got); for (int i = 0; ran && i < 3 * CHECK_N; i++) { int e = abs(got[i] - want[i]); sum += e; off += e > 3; }
+    free(got); return ran ? (float)fmax(off * 50. / (3 * CHECK_N), sum / (.75 * 3 * CHECK_N)) : 1e9f;
+}
+static void studio_way(Studio *s, int tile, int plain) { if (s->f->tile == tile && s->f->v.plain == plain) return; if (s->f->v.plain != plain) { for (int i = 0; i < s->films; i++) stock_free(s->f, s->stock[i]); s->films = 0; } film_free(s->f); film_tile(s->f, tile, plain); }
+// Finds the way of calculating that is right on this phone. 1: the normal one. 2: small blocks. 3: tables in ordinary memory instead of textures. 4: both. 0: none is right, then the one with
+// the smallest error is used. Textures come first only on graphics chips where they have been seen to work; everywhere else the ways without them do, because a fault like that of the
+// S24 Ultra might show itself later than at the first start. The answer is written down for the next start: block size, + 100 without textures, then the errors of all ways tried.
 static int studio_check(Studio *s) {
-    char p[512]; snprintf(p, sizeof p, "%s/check.bin", s->f->dir); size_t n = 0; uint8_t *want = read_file(p, &n), *got = malloc(3 * CHECK_N); int good = 0, tile = s->f->tile; if (n != 3 * CHECK_N) { free(want); free(got); return 1; }
-    for (int t = 0; t < 2 && !good; t++) { if (t) { if (tile == 16) break; tile = 16; film_tile(s->f, 16); s->f->w = 0; film_free(s->f); } if (studio_compare(s, got)) { int off = 0; long sum = 0; for (int i = 0; i < 3 * CHECK_N; i++) { int e = abs(got[i] - want[i]); sum += e; off += e > 3; } good = off * 50 <= 3 * CHECK_N && sum * 4 <= 3 * 3 * CHECK_N; } }
-    free(want); free(got); snprintf(p, sizeof p, "%s/verdict", s->f->dir); FILE *f = fopen(p, "wb"); if (f) { fprintf(f, "%d %s\n", good ? tile : 0, good ? "right" : "wrong"); fclose(f); } return good ? tile == 16 ? 2 : 1 : 0;
+    char p[512], text[200]; snprintf(p, sizeof p, "%s/check.bin", s->f->dir); size_t n = 0; uint8_t *want = read_file(p, &n); if (n != 3 * CHECK_N) { free(want); return 1; }
+    const int small = vk_small(&s->f->v); int best = -1, k = 0; float least = 1e30f; text[0] = 0;
+    for (int i = 0; i < 4; i++) { const int w = s->f->v.proven ? i : i ^ 2; if (small && !(w & 1)) continue; studio_way(s, w & 1 ? 16 : 32, w >> 1); float e = studio_error(s, want); k += snprintf(text + k, sizeof text - k, " %d:%.2f", (w & 1 ? 16 : 32) + 100 * (w >> 1), e); if (e < least) { least = e; best = w; } if (e <= 1) break; }
+    free(want); studio_way(s, best & 1 ? 16 : 32, best >> 1); const int good = least <= 1; snprintf(p, sizeof p, "%s/verdict", s->f->dir);
+    FILE *f = fopen(p, "wb"); if (f) { fprintf(f, "%d %s%s\n", (best & 1 ? 16 : 32) + 100 * (best >> 1), good ? "right" : "wrong", text); fclose(f); } return good ? best + 1 : 0;
 }

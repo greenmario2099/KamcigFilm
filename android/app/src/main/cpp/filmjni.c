@@ -17,6 +17,8 @@ static FilmSettings look_of(JNIEnv *e, jfloatArray a) {                     // s
 }
 FN(jlong, open)(JNIEnv *e, jclass c, jstring dir) { TEXT(d, dir, 380) TRY(0) Studio *s = studio_open(d); DONE; return (jlong)(intptr_t)s; }
 // Does this phone's graphics driver calculate correctly? 1: yes. 2: with small blocks, which the engine uses from now on. 0: no.
+// What this phone's graphics chip is and how the engine uses it, for the phone report.
+FN(jstring, about)(JNIEnv *e, jclass c, jlong h) { char t[1500]; studio_about((const Studio *)(intptr_t)h, t, sizeof t); for (char *p = t; *p; p++) if (*p & 128) *p = '?'; return (*e)->NewStringUTF(e, t); }
 FN(jint, check)(JNIEnv *e, jclass c, jlong h) { TRY(0) int r = studio_check((Studio *)(intptr_t)h); DONE; return r; }
 // Loads a photo file at 1/bin of its size. Returns width, height, orientation, light in kelvin, ISO, exposure time, f-number, focal length, how many
 // stops automatic exposure would add, the brightness hint in the file, and where the crop lies in the whole photo: x, y, width and height of the whole.

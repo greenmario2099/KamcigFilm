@@ -6,14 +6,14 @@
 #include "params.glsl"
 layout(local_size_x = 8, local_size_y = 8) in;
 layout(set = 0, binding = 1, std430) readonly buffer In { f16vec4 film[]; };
-layout(set = 0, binding = 2) uniform sampler2D curves;
+TABLE2(curves, 2)
 layout(set = 0, binding = 3, std430) writeonly buffer Out { f16vec4 inhib[]; };
 void main() {
     int k = INHIB_CELL; ivec2 n = (size.xy + k - 1) / k, g = ivec2(gl_GlobalInvocationID.xy); if (any(greaterThanEqual(g, n))) return;
     vec3 d = vec3(0);
     for (int y = 0; y < k; ++y) for (int x = 0; x < k; ++x) {
         ivec2 p = min(g * k + ivec2(x, y), size.xy - 1); vec3 u = clamp((log2(vec3(film[p.y * size.x + p.x].xyz)) - curve.x) * curve.y, 0.0, 1.0) * (1.0 - 1.0 / curve.z) + 0.5 / curve.z;
-        d += vec3(textureLod(curves, vec2(u.x, 0.5 / 3.0), 0.0).x, textureLod(curves, vec2(u.y, 0.5 / 3.0), 0.0).y, textureLod(curves, vec2(u.z, 0.5 / 3.0), 0.0).z);
+        d += vec3(curvesAt(vec2(u.x, 0.5 / 3.0)).x, curvesAt(vec2(u.y, 0.5 / 3.0)).y, curvesAt(vec2(u.z, 0.5 / 3.0)).z);
     }
     inhib[g.y * n.x + g.x] = f16vec4(d / float(k * k), 0);
 }

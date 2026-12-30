@@ -1,6 +1,6 @@
 # Kamcig Film
 
-A film camera app for two phones, the Galaxy S23 Ultra and the Galaxy S22 (Exynos). It develops RAW photos the way film does, with real grain, halation and film curves, in about a quarter of a second. Private project.
+A film camera app for Android phones that give apps RAW pictures, built and measured on the Galaxy S23 Ultra and the Galaxy S22 (Exynos). It develops RAW photos the way film does, with real grain, halation and film curves, in about a quarter of a second. Private project.
 
 | Where | What |
 |---|---|

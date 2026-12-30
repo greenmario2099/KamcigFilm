@@ -1,10 +1,10 @@
-# Plan: a private film simulator for two Galaxy phones, built to beat AaronFilm
+# Plan: a private film simulator for Android phones, built to beat AaronFilm
 
-Updated 29 December 2026. For personal use on a Galaxy S23 Ultra and a Galaxy S22 (Exynos).
+Updated 30 December 2026. Meant for any phone that gives apps RAW pictures; built and measured on a Galaxy S23 Ultra and a Galaxy S22 (Exynos).
 
 ## 1. Where it stands
 
-**The app exists and runs on the S23 Ultra.** The viewfinder shows the film live on all five lenses, photos are developed and saved by themselves, and every edit is live. A version of 29 December, 11:28 is installed on the phone; the newest one (HDR TIFF, microscope, better noise filter, corrected Print slider) is built and waits for the next connection.
+**The app exists and runs on the S23 Ultra.** The viewfinder shows the film live on all five lenses, photos are developed and saved by themselves, and every edit is live. Version 0.6.1 is installed there. Version 0.7 makes the app fit for other phones: a Galaxy S24 Ultra had shown only pure colours. The repair is proven on the PC with the fault recreated, not yet on that phone ([evidence](results/evidence/any_phone.txt)).
 
 | Your requirement | Result | Status |
 |---|---|---|
@@ -44,7 +44,7 @@ It is fast because the dye in a pixel is the sum of hundreds of crystals or more
 | RAW | 12 MP main and ultrawide, 10 MP on both telephotos, all 10-bit, black at 64 | 12 MP main and ultrawide, 10 MP telephoto and front, all 10-bit. **Stores 0 for everything below black**, which the app makes up for |
 | Main lens | f/1.7, 6.3 mm, sensor 9.8 x 7.3 mm, ISO amplified up to 3200, stabiliser | f/1.8, 5.4 mm, sensor 8.2 x 6.1 mm, ISO amplified up to 640, stabiliser: catches 1.6 times less light, so night photos take longer frames |
 | Other lenses | Really amplified only up to ISO 400; RAW frames never hold more, whatever the phone states | Up to ISO 640, front 800 |
-| 50 MP RAW for apps | Not offered; import Expert RAW files instead | Not offered |
+| 50 MP RAW for apps | Not offered, but listed in Samsung's own entries; on the [roadmap](#5b-roadmap) | The same |
 | Graphics driver | Ignores [tile sizes written the modern way](results/evidence/driver_tiles.txt); our shaders avoid that. Same pictures as on the PC | Same pictures as on the PC |
 | Noise figures in RAW files | Main lens up to 20 times too high, tele lenses three times too low, read noise missing. [Measured for every lens](results/evidence/phones.txt) and built in | Light noise right, read noise missing. Measured for the back lenses and built in |
 | Longest exposure | Tells other apps 0.15 s, really does [30 s on all five lenses](results/evidence/long_exposure.txt) | Tells other apps 0.1 s, 30 s in Samsung's own entry |
@@ -61,9 +61,19 @@ It is fast because the dye in a pixel is the sum of hundreds of crystals or more
 | **M4 All features** | Everything in FEATURES.md: edits, microscope, TIFF and DNG export, presets, batch | Every row is ticked | Built except reminders and packed originals; to be tried on the phone |
 | **M5 Hardening** | Heat, background work, crash recovery, both GPUs | 200 photos without a crash on each phone | |
 
+## 5b. Roadmap
+
+Wanted, but not started.
+
+| What | What is known | First step |
+|---|---|---|
+| **50 MP RAW** on the S23 Ultra, and on other phones that offer it. Shelved by you on 30 December 2026 | Samsung tells other apps only of 12 MP. Its own entries list a stream of 8160 x 6120 for the main lens; it had also hidden the 30 s shutter there, and that worked. Whether another app may open it is untested. The engine develops up to 16.8 MP at once, larger files are made four times smaller | Try to open the stream with the S23 Ultra connected. If it works: develop in pieces so that all 50 MP reach the picture, and look at whether the RAW is a real Bayer mosaic or groups of 2 x 2 pixels |
+| Try 0.7 on a real S24 Ultra | The fault is recreated only on the PC | Install it, then share the phone report from Settings |
+| A way for phones that give apps no RAW | They can only import DNG files now | Decide whether finished camera pictures are good enough as a source |
+
 ## 6. Technology
 
-Kotlin and Jetpack Compose for the screens, Camera2 for direct control of RAW and manual settings, and the C and Vulkan engine that exists now. The app needs Android 16 or newer and is installed over USB.
+Kotlin and Jetpack Compose for the screens, Camera2 for direct control of RAW and manual settings, and the C and Vulkan engine that exists now. The app needs Android 10 or newer, 64 bits and Vulkan 1.1, and is installed over USB or from the APK file.
 
 ## 7. Risks
 
@@ -71,6 +81,7 @@ Kotlin and Jetpack Compose for the screens, Camera2 for direct control of RAW an
 |---|---|
 | The engine behaves differently on the S22's GPU | It did on the S23 Ultra: a driver bug left most of the picture empty. `check_phone.sh` compares whole pictures with the PC's and must pass before anything else |
 | S22 gives apps no RAW, or only on one lens | M0 answers this; import works either way |
+| A phone we do not have calculates wrong, as the S24 Ultra did | The app checks itself at the first start, tries four ways of calculating, and says so if none is right. Settings shares a report |
 | The look was matched on three photos and a chart | A photo left out of the fit is still matched to 1.2-2.7 units; you judge it on your own photos in M3 |
 | Storage runs out | Packed originals, a warning, and an option to delete originals |
 

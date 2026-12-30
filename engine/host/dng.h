@@ -53,6 +53,7 @@ static int dng_finer(const char *path, int factor, int add, double S, double O) 
 }
 
 // Some phones, Samsung's with Exynos chips for example, take black off by themselves and store nothing below 0. Their photos need film_uncut in film.h.
+enum { DNG_MOST = 16777216 };      // pixels the engine takes at once: with 8 bytes each they fill the 128 MB that every graphics chip accepts in one piece
 // Merged by our own app from many frames (dng_finer): sixteen times finer steps than the sensors of both phones have, with or without room below black.
 static int dng_ours(const Dng *g) { return !g->linear && g->black[0] == 1024 && (g->white == 16368 || g->white == 17392); }
 static int dng_cut(const float *black, float white) { return black[0] < .5f && black[1] < .5f && black[2] < .5f && black[3] < .5f && white < 5000; }
@@ -159,9 +160,13 @@ static int dng_parse(const uint8_t *d, size_t n, Dng *g, int threads) {
             else { uint32_t acc = 0; int k = 0; const uint8_t *q = d + p; for (int x = 0; x < g->w * S; x++) { while (k < g->bits) { acc = acc << 8 | *q++; k += 8; } r[x] = (uint16_t)(acc >> (k - g->bits) & ((1u << g->bits) - 1)); k -= g->bits; } }
         }
     } else { strcpy(g->err, "unsupported RAW compression"); return 0; }
-    if (g->linear) while ((int64_t)g->w * g->h > 17000000) {               // 50 MP files: the engine works at 12 to 16 MP, so four pixels become one
+    if (g->linear) while ((int64_t)g->w * g->h > DNG_MOST) {               // 50 MP files: the engine works at 12 to 16 MP, so four pixels become one
         int w = g->w / 2, h = g->h / 2; for (int y = 0; y < h; y++) { const uint16_t *p = g->px + (size_t)(2 * y) * g->stride, *q = p + g->stride; uint16_t *r = g->px + (size_t)y * w * 3; for (int x = 0; x < w * 3; x++) { int i = x / 3 * 6 + x % 3; r[x] = (uint16_t)((p[i] + p[i + 3] + q[i] + q[i + 3] + 2) >> 2); } }
         g->w = w; g->h = h; g->stride = w * 3; for (int i = 0; i < 4; i++) g->crop[i] /= 2; }
+    // a mosaic of 48 or 50 MP, as some phones hand out: four pixels of one colour become one. Their sum keeps what a mean would round away
+    else while ((int64_t)g->w * g->h > DNG_MOST) {
+        const int w = g->w / 4 * 2, h = g->h / 4 * 2, k = g->white * 4 <= 65535 ? 4 : 1; for (int y = 0; y < h; y++) { const uint16_t *p = g->px + (size_t)(y / 2 * 4 + y % 2) * g->stride, *q = p + 2 * g->stride; uint16_t *r = g->px + (size_t)y * w; for (int x = 0; x < w; x++) { const int i = x / 2 * 4 + x % 2, s = p[i] + p[i + 2] + q[i] + q[i + 2]; r[x] = (uint16_t)(k == 4 ? s : (s + 2) >> 2); } }
+        g->w = w; g->h = h; g->stride = w; for (int i = 0; i < 4; i++) { g->crop[i] /= 2; g->black[i] *= k; } g->white *= k; for (int i = 0; i < 6; i++) g->noise[i] /= 4; }
     g->frame = g->w > g->h ? g->w : g->h; return 1;
 }
 static void dng_free(Dng *g) { free(g->own); for (int i = 0; i < 4; i++) free(g->gain[i]); memset(g, 0, sizeof *g); }

@@ -6,6 +6,7 @@ import android.provider.OpenableColumns
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
@@ -17,17 +18,27 @@ import java.time.format.DateTimeFormatter
 
 enum class Stage { READY, WAITING, DEVELOPING, SAVED, FAILED }
 
+/** A finished picture in the gallery and the look it was made with. */
+data class Print(val uri: String, val look: Look)
+
 /**
- * A photo: an untouched original plus the look you chose. [saved] is the finished picture in the gallery, [savedLook] the look it was made with.
+ * A photo: an untouched original plus the look you chose. [prints]: the finished pictures in the gallery, one for every look it was saved with, the newest last.
  * [meter]: the exposure our camera found when it took the photo (stops), so that it comes out as the viewfinder showed it; null = measured from the file.
  */
-data class Photo(val id: String, val name: String, val taken: Long, val look: Look, val stage: Stage = Stage.READY, val saved: String? = null, val savedLook: Look? = null, val problem: String? = null, val info: String = "", val version: Int = 0, val meter: Float? = null) {
-    /** Changed since it was last saved. */
-    val edited get() = savedLook != null && savedLook != look
-    fun json(): String = JSONObject().put("name", name).put("taken", taken).put("look", look.json()).put("stage", stage.name).put("saved", saved).put("savedLook", savedLook?.json()).put("problem", problem).put("info", info).put("version", version).put("meter", meter?.toDouble()).toString()
+data class Photo(val id: String, val name: String, val taken: Long, val look: Look, val stage: Stage = Stage.READY, val prints: List<Print> = emptyList(), val problem: String? = null, val info: String = "", val version: Int = 0, val meter: Float? = null) {
+    /** The picture that shows the look of now, or else the newest one. */
+    val saved get() = (prints.lastOrNull { it.look == look } ?: prints.lastOrNull())?.uri
+    /** Saved before, but not with the look of now. */
+    val edited get() = prints.isNotEmpty() && prints.none { it.look == look }
+    /** The picture that saving puts a new one in the place of: only one with the very same look, unless the user says [over]. Up to 0.6.1 it was always the last one, whatever its look. */
+    fun replaced(over: Boolean = false) = prints.lastOrNull { it.look == look } ?: if (over) prints.lastOrNull() else null
+    fun printed(uri: String, look: Look) = copy(stage = Stage.SAVED, problem = null, prints = prints.filter { it.uri != uri && it.look != look } + Print(uri, look))
+    fun json(): String = JSONObject().put("name", name).put("taken", taken).put("look", look.json()).put("stage", stage.name).put("prints", JSONArray(prints.map { JSONObject().put("uri", it.uri).put("look", it.look.json()) })).put("problem", problem).put("info", info).put("version", version).put("meter", meter?.toDouble()).toString()
     companion object {
+        /** [old]: entries up to 0.6.1 know a single picture. */
+        private fun prints(j: JSONObject, old: String?): List<Print> { val all = j.optJSONArray("prints") ?: return listOfNotNull(old?.let { Print(it, Look.of(j.optJSONObject("savedLook") ?: JSONObject())) }); return (0 until all.length()).mapNotNull { all.optJSONObject(it) }.map { Print(it.optString("uri"), Look.of(it.optJSONObject("look") ?: JSONObject())) }.filter { it.uri.isNotEmpty() } }
         fun of(id: String, text: String): Photo { val j = JSONObject(text); fun s(k: String) = if (j.isNull(k)) null else j.optString(k).ifEmpty { null }
-            return Photo(id, j.optString("name", id), j.optLong("taken"), Look.of(j.optJSONObject("look") ?: JSONObject()), Stage.entries.firstOrNull { it.name == s("stage") } ?: Stage.READY, s("saved"), j.optJSONObject("savedLook")?.let(Look::of), s("problem"), s("info").orEmpty(), j.optInt("version"), j.optDouble("meter").toFloat().takeIf { it.isFinite() }) }
+            return Photo(id, j.optString("name", id), j.optLong("taken"), Look.of(j.optJSONObject("look") ?: JSONObject()), Stage.entries.firstOrNull { it.name == s("stage") } ?: Stage.READY, prints(j, s("saved")), s("problem"), s("info").orEmpty(), j.optInt("version"), j.optDouble("meter").toFloat().takeIf { it.isFinite() }) }
     }
 }
 

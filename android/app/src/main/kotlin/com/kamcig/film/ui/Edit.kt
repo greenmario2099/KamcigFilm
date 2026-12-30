@@ -207,8 +207,8 @@ private val help = mapOf("Exposure" to "More or less light on the film", "Print"
         val turn = desk.picture?.info?.turn ?: 0
         if (front) Strip(Filter.entries, filter, { it.name }, { it.short }, { desk.filters[it] }, turn) { desk.set(desk.look.behind(it)); knob = 0 } else FilmStrip(desk.look.film, { desk.strip[it.id] }, turn) { desk.set(desk.look.on(it)) }
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            Text(app.darkroom.filming?.let { "Making the clip, ${(it * 100).roundToInt()}%" } ?: when { photo.stage == Stage.DEVELOPING -> "Developing"; photo.stage == Stage.WAITING -> "In the queue"; photo.stage == Stage.FAILED -> "Not saved: ${photo.problem}"; photo.saved != null && desk.look != photo.savedLook -> "Changed since you saved it"; photo.saved != null -> "Saved in your gallery"; else -> "Not saved yet" }, Type.small, Modifier.weight(1f), lines = 2)
-            MainKey(if (photo.saved != null) "Save changes" else "Save", enabled = photo.stage != Stage.DEVELOPING && photo.stage != Stage.WAITING && (photo.saved == null || desk.look != photo.savedLook)) { desk.save() }
+            Text(app.darkroom.filming?.let { "Making the clip, ${(it * 100).roundToInt()}%" } ?: when { photo.stage == Stage.DEVELOPING -> "Developing"; photo.stage == Stage.WAITING -> "In the queue"; photo.stage == Stage.FAILED -> "Not saved: ${photo.problem}"; photo.prints.any { it.look == desk.look } -> if (photo.prints.size > 1) "Saved in your gallery, one of ${photo.prints.size} versions" else "Saved in your gallery"; photo.prints.isNotEmpty() -> "Changed. Saving adds a new picture"; else -> "Not saved yet" }, Type.small, Modifier.weight(1f), lines = 2)
+            MainKey(when { photo.prints.isEmpty() -> "Save"; photo.prints.any { it.look == desk.look } -> "Save again"; else -> "Save as new" }, enabled = photo.stage != Stage.DEVELOPING && photo.stage != Stage.WAITING) { desk.save() }
         }
     }
 }
@@ -221,7 +221,7 @@ private val help = mapOf("Exposure" to "More or less light on the film", "Print"
         app.copied?.let { c -> row("Paste copied look") { desk.set(c.copy(brush = desk.look.brush)) } }
         row("Keep as preset") { val name = "${Films[desk.look.film].name} ${app.settings.presets.size + 1}"; app.settings.presets += name to desk.look.bare; say("Saved as \"$name\"") }
         app.settings.presets.forEach { (n, l) -> row("Use \"$n\"") { desk.set(l.copy(brush = desk.look.brush)) } }
-        if (saved) row("Save as a separate copy") { app.scope.launch { app.library[desk.id]?.let { p -> runCatching { app.darkroom.save(p.copy(look = desk.look), "_" + System.currentTimeMillis().toString(36).takeLast(4)) }.fold({ say("Copy saved in your gallery") }, { say("Copy not saved: ${it.message}") }) } } }
+        if (saved) row("Replace the last saved picture") { desk.keep(); app.scope.launch { app.library[desk.id]?.let { p -> runCatching { app.darkroom.save(p, over = true) }.fold({ uri -> app.library.change(p.id) { it.printed(uri.toString(), p.look) }; say("The last picture was replaced") }, { say("Not saved: ${it.message}") }) } } }
         row("Grain microscope", scope)
         if (app.settings.clips && desk.look.filter != Filter.NONE) row("Save as clip") { desk.keep(); app.darkroom.film(desk.id, say) }
         row("Export as 32-bit HDR TIFF") { desk.keep(); app.darkroom.export(listOf(desk.id), say) }

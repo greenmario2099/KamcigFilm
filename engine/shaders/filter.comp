@@ -14,7 +14,7 @@ layout(set = 0, binding = 1, std430) readonly buffer In { f16vec4 light[]; };
 // brush (-1 .. 1), share of sky light in the whole cell | beside bluish land: brightness, compared with the sky's, that divides the two.
 layout(set = 0, binding = 2, std430) readonly buffer Map { vec4 map_[]; };
 layout(set = 0, binding = 2, std430) readonly buffer Bits { uvec2 bits[]; };       // the measured map: six signed bytes per cell, then how sure they are
-layout(set = 0, binding = 3) uniform sampler2D rainbow;
+TABLE2(rainbow, 3)
 layout(set = 0, binding = 4, std430) writeonly buffer Out { f16vec4 front[]; };
 const float DELAY = 4800.0, STEPS = 768.0;
 void main() {
@@ -39,7 +39,7 @@ void main() {
         s1 = v.z < 0.0 ? s1 * (1.0 + v.z) : mix(s1, max(s1, 0.75 * c), v.z); s1 = -min(s1 * filterTurn.z, 0.97 * c);      // minus: at angle 0 the filter blocks it
     }
     vec3 t = s1 * filterTurn.x + s2 * filterTurn.y, k = vec3(1); vec2 w = at * filterPlace.zw + filterPlace.xy;
-    if (filterTurn.w > 0.0) { float d = dot(filterDelay[0], vec4(1.0, w, w.x * w.x)) + dot(filterDelay[1].xy, vec2(w.x * w.y, w.y * w.y)); k = textureLod(rainbow, vec2(clamp(d / DELAY, 0.0, 1.0) * (1.0 - 1.0 / STEPS) + 0.5 / STEPS, 0.5), 0.0).xyz; }
+    if (filterTurn.w > 0.0) { float d = dot(filterDelay[0], vec4(1.0, w, w.x * w.x)) + dot(filterDelay[1].xy, vec2(w.x * w.y, w.y * w.y)); k = rainbowAt(vec2(clamp(d / DELAY, 0.0, 1.0) * (1.0 - 1.0 / STEPS) + 0.5 / STEPS, 0.5)).xyz; }
     vec3 r = vec3(dot(filterAll[0].xyz, s0), dot(filterAll[1].xyz, s0), dot(filterAll[2].xyz, s0)) + k * vec3(dot(filterPart[0].xyz, t), dot(filterPart[1].xyz, t), dot(filterPart[2].xyz, t));
     front[o] = f16vec4(max(r, vec3(0)), l.w + 2.0 * step(0.97, c.y));
 }

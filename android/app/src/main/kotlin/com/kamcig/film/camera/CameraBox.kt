@@ -199,7 +199,9 @@ class CameraBox(private val app: KamcigApp) {
         override fun onCaptureFailed(s: CameraCaptureSession, q: CaptureRequest, f: CaptureFailure) { Log.w("Camera", "frame lost: ${f.reason}") }
     }
     /** The part of the record that belongs to the lens in use. */
-    private fun record(r: TotalCaptureResult): RS { val l = lens; return if (l != null && l.id != l.open) r.physicalCameraTotalResults[l.id] ?: r else r }
+    private fun record(r: TotalCaptureResult): RS { val l = lens; return if (l != null && l.id != l.open) r.of(l.id) ?: r else r }
+    /** The record of one lens in a group. */
+    @Suppress("DEPRECATION") private fun TotalCaptureResult.of(id: String): RS? = if (Build.VERSION.SDK_INT >= 31) physicalCameraTotalResults[id] else physicalCameraResults[id]
 
     private fun arrived(s: Shot) {
         lent.incrementAndGet(); if (hand.offer(s)) return; lent.decrementAndGet()
@@ -214,7 +216,7 @@ class CameraBox(private val app: KamcigApp) {
         missing = if (c.time != null) log2(max(1.0, c.time.toDouble() * (c.iso ?: own?.iso ?: iso) / (max(1L, time).toDouble() * iso))).toFloat() else 0f
         val byHand = c.time != null && c.iso != null; val dim = if (fixed != null) darker else 0f; val meter = asked(c) + dim; val how = brighter(wish(c, asked(c)), dim).let { if (byHand) it.copy(exposure = it.exposure + missing) else it }
         val aids = (if (app.settings.zebra) 1 else 0) or (if (app.settings.peaking && c.focus != null) 2 else 0); val at = spot; val part = when { at != null -> floatArrayOf(at.x - .06f, at.y - .08f, .12f, .16f); c.metering == Metering.CENTRE -> floatArrayOf(.25f, .25f, .5f, .5f); c.metering == Metering.SPOT -> floatArrayOf(.46f, .45f, .08f, .1f); else -> FloatArray(4) }
-        val map = r[RS.STATISTICS_LENS_SHADING_CORRECTION_MAP]; val shading = map?.let { FloatArray(it.gainFactorCount).also { f -> it.copyGainFactors(f, 0) } }
+        val map = if (l.corrected) null else r[RS.STATISTICS_LENS_SHADING_CORRECTION_MAP]; val shading = map?.let { FloatArray(it.gainFactorCount).also { f -> it.copyGainFactors(f, 0) } }
         val facts = frame(l, r, iso, time); if (seen++ in intArrayOf(0, 40)) Log.i("Camera", "frame $seen gains ${r[RS.COLOR_CORRECTION_GAINS]} awb ${r[RS.CONTROL_AWB_STATE]} ae ${r[RS.CONTROL_AE_STATE]} boost ${r[RS.CONTROL_POST_RAW_SENSITIVITY_BOOST]} iso $iso lens ${l.id} of ${l.open}: ${l.size}, stride ${plane.rowStride}, colours ${l.ints.toList()}, neutral ${facts.take(3)}, black ${facts.slice(3..6)}, white ${facts[7]}, noise ${facts.slice(8..13)}, shading ${map?.columnCount} x ${map?.rowCount}, longest ${l.longest(samsung) / 1e9} s, by hand ${l.still / 1e6} ms, real ISO up to ${l.realIso}, light ${l.grasp}, pictures per second ${l.rates} of ${l.c[android.hardware.camera2.CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES]?.toList()}")
         val from = System.nanoTime(); app.quick.camera { e -> if (told != e) { Native.lens(e, l.ints, l.matrices, android.os.Build.MODEL, l.focal); told = e }; Native.frame(e, plane.buffer, plane.rowStride, facts, shading, map?.columnCount ?: 0, map?.rowCount ?: 0, bin, window, part, how.film, how.array(meter = meter), b, aids, PEAK, out) }
         spent += System.nanoTime() - from; if (seen % 100 == 0) { val now = System.nanoTime(); Log.i("Camera", "preview: ${spent / 100 / 100_000 / 10f} ms per picture, ${1000_000_000_000L / (now - since) / 10f} pictures per second"); spent = 0; since = now }
@@ -268,7 +270,7 @@ class CameraBox(private val app: KamcigApp) {
     private class Merged(val native: Long, val lens: Lens, val result: TotalCaptureResult, val turned: Int, val where: Location?, val work: Job, val darker: Float)
     private val table = Mutex()                                             // one night photo is put together at a time
     /** Frames that fit into the free memory while they wait to be worked in. */
-    private fun room(l: Lens): Int { val m = ActivityManager.MemoryInfo(); app.getSystemService(ActivityManager::class.java).getMemoryInfo(m); return ((m.availMem - m.threshold - SPARE) / (l.size.width * l.size.height * 2L)).coerceIn(0L, 16L).toInt() }
+    private fun room(l: Lens): Int { if (l.size.width.toLong() * l.size.height > 17_000_000) return 0; val m = ActivityManager.MemoryInfo(); app.getSystemService(ActivityManager::class.java).getMemoryInfo(m); return ((m.availMem - m.threshold - SPARE) / (l.size.width * l.size.height * 2L)).coerceIn(0L, 16L).toInt() }
     /**
      * Gathers the frames of a night photo; engine/host/merge.h puts them together. That takes longer than catching them, so they wait in memory: nobody has to hold still
      * for the arithmetic, and little changes between them. One frame decides what everything looks like: the sharpest of the first three, because pressing the shutter shakes the phone. Returns null if there is no memory, then a single frame has to do.
@@ -293,7 +295,7 @@ class CameraBox(private val app: KamcigApp) {
         store(m.lens, m.result, m.turned, m.where, how, meter, "", { m.work.invokeOnCompletion { Native.nightFree(m.native) } }, { report[2].roundToInt().coerceAtLeast(1).let { n -> if (n == 1) "1 frame" else "$n frames" } }) { part -> m.work.join()
             fun put(scale: Int, base: Int) { val b = Native.nightFinish(m.native, scale, base, report) ?: throw IOException("the phone has too little free memory"); write(part, m.lens, m.result, m.turned, m.where) { writeByteBuffer(it, m.lens.size, b, 0) } }
             val add = if (m.lens.cut) BELOW else 0; val fine = finest(m.lens.white + add); put(fine, add * fine); if (!Native.finer(part.path, fine, add * fine, report[0], report[1])) put(1, 0) } }                                      // a file whose levels cannot be changed gets the sensor's own steps
-    private fun write(part: File, l: Lens, r: TotalCaptureResult, turned: Int, where: Location?, put: DngCreator.(OutputStream) -> Unit) = DngCreator(l.c, if (l.id != l.open) r.physicalCameraTotalResults[l.id] ?: r else r).use { d -> d.setOrientation(turned); where?.let(d::setLocation); part.outputStream().buffered(1 shl 20).use { d.put(it) } }
+    private fun write(part: File, l: Lens, r: TotalCaptureResult, turned: Int, where: Location?, put: DngCreator.(OutputStream) -> Unit) = DngCreator(l.c, if (l.id != l.open) r.of(l.id) ?: r else r).use { d -> d.setOrientation(turned); where?.let(d::setLocation); part.outputStream().buffered(1 shl 20).use { d.put(it) } }
     private fun realtime(l: Lens) = l.c[android.hardware.camera2.CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE] == CM.SENSOR_INFO_TIMESTAMP_SOURCE_REALTIME
     /** The same light plus [step] stops, by time as long as the phone allows it, then by ISO. */
     private fun shift(l: Lens, e: Exposure, step: Float): Exposure { val t = (e.time * 2.0.pow(step.toDouble())); val time = t.coerceIn(l.time.first.toDouble(), l.longest(samsung).toDouble()); return Exposure(time.toLong(), (e.iso * t / time).coerceIn(l.iso.first.toDouble(), l.iso.last.toDouble()).roundToInt()) }

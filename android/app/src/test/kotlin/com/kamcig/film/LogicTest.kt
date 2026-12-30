@@ -6,6 +6,8 @@ import com.kamcig.film.camera.Scales
 import com.kamcig.film.camera.View
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -24,7 +26,7 @@ class LogicTest {
             assertEquals(f.id, listOf(l.kelvin, l.mood, l.grain, l.punch, if (l.auto) 1f else 0f, if (l.rebuild) 1f else 0f), (3..8).map(v)); assertEquals(f.id, l.film) }
     }
     @Test fun looksSurviveStorage() { val l = Look("gold200", .3f, -.5f, 4300f, .4f, 1.7f, .2f, 2f, .5f, false, true, Format.SQUARE, 2, Filter.SCREEN, 35f, 1.4f, .8f, -.2f, .1f, Where.WATER, 7); assertEquals(l, Look.of(JSONObject(l.json().toString()))); assertEquals(Films.all.first().look, Look.of(JSONObject("{\"film\":\"gone\",\"grain\":\"x\"}")).copy(film = "twilight640")) }
-    @Test fun photosSurviveStorage() { val p = Photo("a", "x.dng", 5, Films["mono400"].look, Stage.FAILED, "content://1", Films["day50"].look, "no space", "ISO 50", 3, 1.25f); assertEquals(p, Photo.of("a", p.json())); assertTrue(p.edited); val q = Photo("b", "y", 1, Films["day50"].look); assertEquals(q, Photo.of("b", q.json())); assertTrue(!q.edited) }
+    @Test fun photosSurviveStorage() { val p = Photo("a", "x.dng", 5, Films["mono400"].look, Stage.FAILED, listOf(Print("content://1", Films["day50"].look)), "no space", "ISO 50", 3, 1.25f); assertEquals(p, Photo.of("a", p.json())); assertTrue(p.edited); val q = Photo("b", "y", 1, Films["day50"].look); assertEquals(q, Photo.of("b", q.json())); assertTrue(!q.edited) }
     @Test fun anotherFilmKeepsYourChoices() { val l = Films["twilight640"].look.copy(exposure = .7f, scan = .1f, format = Format.WIDE, grain = 2f, pull = 1, filter = Filter.CASE, turn = 40f, where = Where.SHINE, brush = 3).on(Films["portra400"]); assertEquals(Films["portra400"].look.copy(exposure = .7f, scan = .1f, format = Format.WIDE, pull = 1, filter = Filter.CASE, turn = 40f, where = Where.SHINE, brush = 3), l) }
     @Test fun pulledFilmGetsMoreLightAndADarkerPrint() { val a = Films["portra400"].look.copy(exposure = .5f, scan = .25f, pull = 2).array(); assertEquals(2.5f, a[0], 1e-6f); assertEquals(-1.75f, a[1], 1e-6f); assertEquals(20, a.size); assertEquals(listOf(1f, 0f), a.slice(listOf(8, 12))); val m = Films["portra400"].look.array(meter = 1.3f); assertEquals(listOf(2f, 1.3f), m.slice(listOf(8, 12))); assertEquals(0f, Films["twilight640"].look.array(meter = 1.3f)[8], 0f) }
     /** The app names filters by their place in the list, so it must be the engine's list. */
@@ -44,6 +46,25 @@ class LogicTest {
     /** Phones with an older graphics driver need every shader in an older form, and three of them with small blocks. The self-check needs its answers. */
     @Test fun everyShaderExistsForEveryDriver() { val a = File("../../engine/assets"); val new = File(a, "spv").list()!!.toSet(); assertEquals(new, File(a, "spv11").list()!!.toSet()); assertTrue(new.containsAll(listOf("green16.spv", "redblue16.spv", "print16.spv", "repair.spv".takeIf { it in new } ?: "raw.spv", "filter.spv")))
         for (d in listOf("spv" to 0x00010500, "spv11" to 0x00010300)) for (f in File(a, d.first).listFiles()!!) { val b = ByteBuffer.wrap(f.readBytes()).order(ByteOrder.LITTLE_ENDIAN); assertEquals(f.name, 0x07230203, b.getInt(0)); assertEquals(f.path, d.second, b.getInt(4)) }; assertEquals(3L * 24 * 18 * 3, File(a, "check.bin").length()) }
+    /** Up to 0.6.1 saving a photo with a second film replaced the picture made with the first. */
+    @Test fun everyLookGetsItsOwnPicture() {
+        val a = Films["portra400"].look; val b = Films["mono400"].look; var p = Photo("20261230_175712", "Film", 1L, a); assertNull("nothing to replace at first", p.replaced()); assertFalse(p.edited); assertNull(p.saved)
+        p = p.printed("content://1", a); assertEquals("content://1", p.saved); assertFalse(p.edited); assertEquals("the same look again renews its picture", "content://1", p.replaced()?.uri)
+        p = p.copy(look = b); assertTrue(p.edited); assertNull("another film never replaces the picture before", p.replaced()); assertEquals("only when asked to", "content://1", p.replaced(over = true)?.uri)
+        p = p.printed("content://2", b); assertEquals(listOf("content://1", "content://2"), p.prints.map { it.uri }); assertEquals("content://2", p.saved)
+        p = p.copy(look = b.copy(exposure = .5f)); assertNull("nor does a small change", p.replaced()); p = p.copy(look = a); assertEquals("back at the first look, its picture is the one to share", "content://1", p.saved); assertFalse(p.edited)
+        val again = Photo.of(p.id, p.json()); assertEquals(p, again); assertEquals(2, again.prints.size)
+        p = p.copy(look = b.copy(exposure = 1f)).printed("content://2", b.copy(exposure = 1f)); assertEquals("replaced on request", listOf("content://1", "content://2"), p.prints.map { it.uri }); assertEquals(1f, p.prints.last().look.exposure)
+        assertEquals("Film_20261230_175712_Portra400.jpg", Darkroom.fileName(p.copy(look = a), ".jpg")); assertEquals("Film_20261230_175712_Mono400_HDR.tif", Darkroom.fileName(p, "_HDR.tif"))
+    }
+    /** Entries written by 0.6.1 and before know one picture. */
+    @Test fun olderEntriesKeepTheirPicture() {
+        val a = Films["gold200"].look; val old = org.json.JSONObject().put("name", "Film").put("taken", 5L).put("look", a.copy(exposure = 1f).json()).put("stage", "SAVED").put("saved", "content://9").put("savedLook", a.json()).toString()
+        val p = Photo.of("x", old); assertEquals(listOf(Print("content://9", a)), p.prints); assertTrue(p.edited); assertNull("the old picture stays", p.replaced()); assertEquals("content://9", p.saved)
+    }
+    @Test fun theGraphicsCheckIsExplained() {
+        assertEquals("Graphics check passed (way 32).", Report.explain("32 right 32:0.00")); assertEquals("Graphics check passed (way 132).", Report.explain("132 right 32:159.44 16:159.44 132:0.07")); assertEquals(Engine.TROUBLE, Report.explain("132 wrong 32:9.00")); assertTrue(Report.explain(null).contains("first picture"))
+    }
     @Test fun albumNamesAreSafe() { assertEquals("a b", Darkroom.album(" a/b. ")); assertEquals("Kamcig Film", Darkroom.album(" / ")); assertEquals("Fjäll 2026", Darkroom.album("Fjäll 2026")) }
 
     @Test fun scales() {

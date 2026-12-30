@@ -34,7 +34,7 @@ open class Engine(private val context: Context, private val name: String) {
     private var painted = ""                              // the photo and state of the painting the engine holds
 
     suspend fun <T> use(block: (Long) -> T): T = withContext(lane) {
-        try { if (handle == 0L) { val dir = folder(context); handle = Native.open(dir); if (!File(dir, "verdict").exists()) Log.i("Engine", "self-check: ${Native.check(handle)}") }; block(handle) } catch (e: IllegalStateException) { handle = 0L; open = null; painted = ""; throw e }
+        try { if (handle == 0L) handle = first(context); block(handle) } catch (e: IllegalStateException) { handle = 0L; open = null; painted = ""; throw e }
     }
 
     private fun load(h: Long, file: File, bin: Int, look: Look): Info {
@@ -72,7 +72,13 @@ open class Engine(private val context: Context, private val name: String) {
     /** Gives the memory of the last photo back and remembers the compiled shaders for the next start. */
     open suspend fun rest() { if (handle != 0L) use { open = null; Native.saveCache(it); Native.release(it) } }
 
+    /** For the phone report. */
+    open suspend fun about(): String = use { Native.about(it) }
+
     companion object {
+        /** Opens an engine. The very first one finds out how this phone calculates right; the other one waits for the answer, or it would go on calculating wrong. */
+        @Synchronized private fun first(c: Context): Long { val dir = folder(c); val h = Native.open(dir); if (!File(dir, "verdict").exists()) { val v = Native.check(h); Log.i("Engine", "self-check: $v, ${verdict(c)}"); if (v == 0) (c.applicationContext as? KamcigApp)?.trouble = TROUBLE }; return h }
+        const val TROUBLE = "This phone's graphics chip makes mistakes, pictures may look wrong. Please share the phone report at the end of Settings."
         val P3: ColorSpace = ColorSpace.get(ColorSpace.Named.DISPLAY_P3)
         /** The engine reads plain files, so shaders and films are unpacked once per app version. */
         @Synchronized fun folder(c: Context): String {
@@ -83,7 +89,7 @@ open class Engine(private val context: Context, private val name: String) {
             }
             return dir.path
         }
-        /** What the self-check at the first start found out about this phone's graphics driver: "32 right", "16 right", "0 wrong", or null before it has run. */
+        /** What the self-check at the first start found out: the way in use (32 or 16 pixels per block, 100 more = without textures), "right" or "wrong", and how far off each way was. Null before it has run. */
         fun verdict(c: Context): String? = File(c.filesDir, "engine/verdict").takeIf { it.exists() }?.readText()?.trim()
     }
 }

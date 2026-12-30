@@ -63,7 +63,7 @@ class ScreensTest {
     @Before fun fill() {
         app.quick = Painted("quick"); app.full = Painted("full"); app.darkroom = Darkroom(app, app.library, app.full, app.scope, app.settings); val dir = File(app.filesDir, "photos").apply { mkdirs() }; val thumbs = File(app.cacheDir, "thumbs").apply { mkdirs() }
         Films.all.dropLast(1).forEachIndexed { i, f -> val id = (if (i % 3 == 1) "pot" else "forest") + i; File(dir, "$id.dng").writeText("x")
-            val p = Photo(id, "$id.dng", 1000L - i, f.look, listOf(Stage.READY, Stage.SAVED, Stage.SAVED, Stage.WAITING, Stage.DEVELOPING, Stage.FAILED)[i % 6].let { if (it == Stage.DEVELOPING) Stage.READY else it }, "content://$i".takeIf { i % 6 in 1..2 }, (if (i % 6 == 2) f.look.copy(exposure = 1f) else f.look).takeIf { i % 6 in 1..2 }, "no space left".takeIf { i % 6 == 5 }, "1/120 s · ISO 55 · 4.4 mm · f/1.7")
+            val p = Photo(id, "$id.dng", 1000L - i, f.look, listOf(Stage.READY, Stage.SAVED, Stage.SAVED, Stage.WAITING, Stage.DEVELOPING, Stage.FAILED)[i % 6].let { if (it == Stage.DEVELOPING) Stage.READY else it }, if (i % 6 in 1..2) listOf(Print("content://$i", if (i % 6 == 2) f.look.copy(exposure = 1f) else f.look)) else emptyList(), "no space left".takeIf { i % 6 == 5 }, "1/120 s · ISO 55 · 4.4 mm · f/1.7")
             File(dir, "$id.json").writeText(p.json()); File(pictures, "s_${if (id.startsWith("pot")) "galaxys10" else "pixel4a"}_${f.id}.jpg").copyTo(File(thumbs, "${id}_0.jpg"), true) }
         app.library.read()
     }

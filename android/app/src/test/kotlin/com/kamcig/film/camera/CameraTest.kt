@@ -72,6 +72,8 @@ class CameraTest {
     @Test fun everyFrameGetsWholeFlashes() { for (flash in longArrayOf(10_000_000L, 8_333_333L)) for (still in longArrayOf(33_333_333L, 60_000_000L, 100_000_000L)) for (iso in intArrayOf(450, 800, 1600, 3200)) for (lift in floatArrayOf(0f, 1f, 3f)) { val p = CameraBox.plan(Exposure(33_333_333L, iso), lift, Controls(), 0, still, 50..3200, 25f, flash)
             if (p.frames > 1) { val n = p.one.time.toDouble() / flash; assertEquals("ISO $iso, lift $lift: ${p.one.time / 1e6} ms", Math.round(n).toDouble(), n, 1e-6); assertTrue(p.one.time in 25_000_000L..still); assertEquals("as bright as before", log2(33_333_333.0 * iso / (p.one.time.toDouble() * p.one.iso)).toFloat(), p.darker, .01f) } }
         assertEquals("shorter than one flash: nothing to gain", 5_000_000L, CameraBox.flashes(5e6, 1e8, 10_000_000L)); assertEquals(40_000_000L, CameraBox.flashes(37.4e6, 1e8, 10_000_000L)); assertEquals("a long lens: rather shorter than shaken", 30_000_000L, CameraBox.flashes(33e6, 33.4e6, 10_000_000L)) }
+    /** Phones offer RAW pictures of 12, 50 or even 200 MP. */
+    @Test fun theLargestUsableRawIsTaken() { assertEquals(1, Lens.fitting(listOf(200_000_000, 12_000_000, 50_000_000, 3_000_000))); assertEquals(0, Lens.fitting(listOf(12_500_000))); assertEquals(1, Lens.fitting(listOf(200_000_000, 48_000_000))) }
     /** Preview pictures take a little longer than the time between two frames. The newest waits, older ones are given back, each exactly once. */
     @Test fun theNewestFrameWaits() {
         val back = ArrayList<Int>(); val n = Newest<Int> { back += it }; assertTrue(n.idle); assertTrue(n.offer(1)); assertFalse(n.offer(2)); assertFalse(n.offer(3)); assertEquals(listOf(2), back); assertEquals(3, n.next()); assertFalse(n.idle)

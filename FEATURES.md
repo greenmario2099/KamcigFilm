@@ -2,7 +2,7 @@
 
 Left column: everything AaronFilm 0.2.23 for Android offers, read from its own screens on 29 December 2026. **Pro** marks its paid features. All of them are free and unlocked in our app.
 
-Status: ☐ to do · ◐ built and tested on the PC, not yet tried on the phone · ☑ seen working on a phone, the S23 Ultra unless noted. As of 29 December 2026, night (version 0.6.1).
+Status: ☐ to do · ◐ built and tested on the PC, not yet tried on the phone · ☑ seen working on a phone, the S23 Ultra unless noted. As of 30 December 2026 (version 0.7).
 
 ## Everything AaronFilm has
 
@@ -41,7 +41,7 @@ Status: ☐ to do · ◐ built and tested on the PC, not yet tried on the phone 
 | Saving | Auto-save to Pictures | ☑ |
 | | Choose folder | ◐ |
 
-**Note on maximum RAW:** the S23 Ultra lists no 50 MP RAW for normal apps. Samsung's Expert RAW files can be imported if they are uncompressed or losslessly packed. Newer versions of Expert RAW may pack them as JPEG XL, which we cannot read yet. One real file from the phone will tell. Samsung's own entries list a 50 MP RAW stream for the main lens of both phones; whether another app may open it has not been tried.
+**Note on maximum RAW:** the S23 Ultra lists no 50 MP RAW for normal apps. Samsung's Expert RAW files can be imported if they are uncompressed or losslessly packed. Newer versions of Expert RAW may pack them as JPEG XL, which we cannot read yet. One real file from the phone will tell. Samsung's own entries list a 50 MP RAW stream for the main lens of both phones; whether another app may open it has not been tried. 50 MP RAW is on the [roadmap](PLAN.md#5b-roadmap).
 
 ## What we add, and why
 
@@ -54,7 +54,8 @@ Status: ☐ to do · ◐ built and tested on the PC, not yet tried on the phone 
 | **Full manual mode, with every film:** exposure lock, white balance on auto, locked or set in kelvin, ISO, shutter, manual focus, EV, metering area | You asked for the controls of a professional camera app | ◐ |
 | **Real exposures up to 30 s on all five lenses** | Night scenes. Other apps are told 0.15 s is the limit | ☑ |
 | **Night photos from up to 12 frames**, by itself when it is dark; key "Frames" for 1, 4, 8 or 16 | You found AaronFilm and others better in low light. Compared with one frame, colour blotches are 1.7 to 4 times weaker on the S23 Ultra and 2.6 to 6.7 times on the S22, in simulation with their real noise | ☑ both phones, lying still; hand-held in real scenes ◐ |
-| Made for both your phones: every setting comes from the phone itself, their noise is measured lens by lens, and a self-check compares the graphics chip with the PC at the first start | They differ most in the dark: the S22 stores nothing below black, which had put a purple veil over your night photos; the S23 Ultra states ISO values its RAW frames never reach | ☑ both phones |
+| Works on any phone that gives apps RAW pictures, from Android 10 on: the first start finds out how its graphics chip calculates right, and Settings can share a report if something looks wrong | You asked for it. The S24 Ultra showed only pure colours, because it reads textures wrong | ☑ S23 Ultra and S22 · ◐ S24 Ultra and all others |
+| Every look saved as a picture of its own | Trying a second film must not cost the first picture. "Replace the last saved picture" is in the menu | ◐ |
 | Hot pixels removed in long exposures | Otherwise coloured dots in every night photo | ◐ |
 | **32-bit HDR TIFF export**, also for many photos at once | You asked for it. Lamps, sun and sky keep up to 10 times the brightness of white | ◐ |
 | Sensor noise measured instead of believed | The S23 Ultra states up to 20 times too much for its main lens, which cost fine texture, and a third of the truth for its tele lenses, which left colour blotches | ☑ all back lenses of both phones |

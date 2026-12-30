@@ -35,6 +35,7 @@ object Native {
     @JvmStatic external fun nightFree(p: Long)
     @JvmStatic external fun finer(path: String, factor: Int, base: Int, s: Float, o: Float): Boolean
     @JvmStatic external fun check(h: Long): Int
+    @JvmStatic external fun about(h: Long): String
     @JvmStatic external fun release(h: Long)
     @JvmStatic external fun saveCache(h: Long)
 }

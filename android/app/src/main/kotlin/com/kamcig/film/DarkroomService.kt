@@ -24,7 +24,7 @@ class DarkroomService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val room = (application as KamcigApp).darkroom; val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel(CHANNEL, "Developing", NotificationManager.IMPORTANCE_LOW))
-        startForeground(1, note(room.done, room.waiting), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING)
+        startForeground(1, note(room.done, room.waiting), if (android.os.Build.VERSION.SDK_INT >= 35) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING else ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         scope.launch { snapshotFlow { Triple(room.done, room.waiting, room.paused) }.conflate().collect { (done, left, paused) -> if (left == 0 || paused) { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() } else manager.notify(1, note(done, left)) } }
         return START_NOT_STICKY
     }

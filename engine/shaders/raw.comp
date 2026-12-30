@@ -12,12 +12,12 @@ layout(set = 0, binding = 1, std430) readonly buffer Raw { uint raw[]; };
 layout(constant_id = 0) const int HALF = 0;
 layout(set = 0, binding = 2, std430) writeonly buffer Out { float16_t bayer[]; };
 layout(set = 0, binding = 2, std430) writeonly buffer Small { f16vec4 light[]; };
-layout(set = 0, binding = 3) uniform sampler2D shading;
+TABLE2(shading, 3)
 const int A = 3, N = 16 + 2 * A;
 shared vec4 q[N * N];
 
 float sampleAt(ivec2 p) { uint i = uint(p.y * source.x + p.x), w = raw[i >> 1]; return float((i & 1u) == 1u ? w >> 16 : w & 0xffffu); }
-vec4 gainAt(ivec2 g) { return textureLod(shading, (vec2(g) * 2.0 + 0.5) / vec2(source.xy) * gainMap.zw + gainMap.xy, 0.0); }
+vec4 gainAt(ivec2 g) { return shadingAt((vec2(g) * 2.0 + 0.5) / vec2(source.xy) * gainMap.zw + gainMap.xy); }
 
 // Long exposures only. A hot pixel stands far above its neighbours of the same colour although no light reached the pixels that touch it; light that came
 // through a lens, even from a star, always spreads. tests/evidence_hotpixels.py lists what this finds and what it spares, `rule` there is its twin.

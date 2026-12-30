@@ -31,7 +31,7 @@ class Darkroom(private val context: Context, private val library: Library, priva
     val waiting get() = library.photos.count { it.stage == Stage.WAITING || it.stage == Stage.DEVELOPING }
 
     fun develop(ids: Collection<String>) { ids.forEach { id -> library.change(id) { it.copy(stage = Stage.WAITING, problem = null) } }; go() }
-    fun withdraw(ids: Collection<String>) = ids.forEach { id -> library.change(id) { if (it.stage == Stage.WAITING) it.copy(stage = if (it.saved != null) Stage.SAVED else Stage.READY) else it } }
+    fun withdraw(ids: Collection<String>) = ids.forEach { id -> library.change(id) { if (it.stage == Stage.WAITING) it.copy(stage = if (it.prints.isNotEmpty()) Stage.SAVED else Stage.READY) else it } }
     fun pause(yes: Boolean) { paused = yes; if (!yes) go() }
 
     fun go() {
@@ -45,15 +45,15 @@ class Darkroom(private val context: Context, private val library: Library, priva
 
     private suspend fun one(p: Photo) {
         library.change(p.id) { it.copy(stage = Stage.DEVELOPING) }
-        val result = runCatching { save(p, null) }
+        val result = runCatching { save(p) }
         result.exceptionOrNull()?.let { if (it is CancellationException) throw it; Log.w("Darkroom", p.id, it) }
-        library.change(p.id) { result.fold({ uri -> it.copy(stage = Stage.SAVED, saved = uri.toString(), savedLook = p.look) }, { e -> it.copy(stage = Stage.FAILED, problem = e.message ?: "unknown problem") }) }
+        library.change(p.id) { result.fold({ uri -> it.printed(uri.toString(), p.look) }, { e -> it.copy(stage = Stage.FAILED, problem = e.message ?: "unknown problem") }) }
     }
 
-    /** Writes the finished picture. A photo that was saved before is replaced, unless [copyName] asks for a separate copy. */
-    suspend fun save(p: Photo, copyName: String?): Uri = withContext(Dispatchers.IO) {
-        val old = p.saved?.takeIf { copyName == null }?.let(Uri::parse)?.takeIf { runCatching { context.contentResolver.openFileDescriptor(it, "rw")?.use { true } ?: false }.getOrDefault(false) }
-        put("Film_${p.id}${copyName.orEmpty()}.jpg", "image/jpeg", p.taken, old) { engine.save(library.original(p.id), 1, p.look, settings.quality, it.fd, p.meter) }
+    /** Writes the finished picture. Every look gets a file of its own, named after its film; only a picture with the very same look is replaced, or the last one if [over] asks for it. */
+    suspend fun save(p: Photo, over: Boolean = false): Uri = withContext(Dispatchers.IO) {
+        val old = p.replaced(over)?.uri?.let(Uri::parse)?.takeIf { runCatching { context.contentResolver.openFileDescriptor(it, "rw")?.use { true } ?: false }.getOrDefault(false) }
+        put(fileName(p, ".jpg"), "image/jpeg", p.taken, old) { engine.save(library.original(p.id), 1, p.look, settings.quality, it.fd, p.meter) }
     }
 
     /** Puts a file into the gallery, new or in the place of [old]. Other apps see a new one only when it is complete. */
@@ -65,7 +65,7 @@ class Darkroom(private val context: Context, private val library: Library, priva
         }) ?: throw IOException("the gallery refused the photo")
         try {
             resolver.openFileDescriptor(uri, "rwt")?.use { write(it) } ?: throw IOException("the gallery refused the photo")
-            resolver.update(uri, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null); return uri
+            resolver.update(uri, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null); if (old != null) runCatching { resolver.update(uri, ContentValues().apply { put(MediaStore.Images.Media.DISPLAY_NAME, name) }, null, null) }; return uri
         } catch (e: Throwable) { if (old == null) resolver.delete(uri, null, null); throw e }
     }
 
@@ -74,7 +74,7 @@ class Darkroom(private val context: Context, private val library: Library, priva
         var good = 0; var reason: String? = null
         for ((i, id) in ids.withIndex()) {
             val p = library[id] ?: continue; say(if (ids.size == 1) "Writing the HDR TIFF" else "Writing HDR TIFF ${i + 1} of ${ids.size}")
-            try { if (library.free < 400_000_000) throw IOException("not enough free storage"); withContext(Dispatchers.IO) { put("Film_${p.id}_HDR.tif", "image/tiff", p.taken, null) { engine.tiff(library.original(p.id), p.look, it.fd, p.meter) } }; good++ } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.w("Darkroom", "tiff $id", e); reason = e.message }
+            try { if (library.free < 400_000_000) throw IOException("not enough free storage"); withContext(Dispatchers.IO) { put(fileName(p, "_HDR.tif"), "image/tiff", p.taken, null) { engine.tiff(library.original(p.id), p.look, it.fd, p.meter) } }; good++ } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.w("Darkroom", "tiff $id", e); reason = e.message }
         }
         say(when { reason == null && good == 1 -> "HDR TIFF saved in Pictures / ${album(settings.album)}"; reason == null -> "$good HDR TIFFs saved in Pictures / ${album(settings.album)}"; good == 0 -> "HDR TIFF not saved: $reason"; else -> "$good HDR TIFFs saved, ${ids.size - good} not: $reason" })
         if (waiting == 0) engine.rest()
@@ -85,7 +85,7 @@ class Darkroom(private val context: Context, private val library: Library, priva
     /** Saves the photo as a short video in which its filter moves. */
     fun film(id: String, say: (String) -> Unit) = scope.launch {
         val p = library[id] ?: return@launch; if (filming != null) { say("Another clip is still being made"); return@launch }; filming = 0f
-        try { if (library.free < 300_000_000) throw IOException("not enough free storage"); withContext(Dispatchers.IO) { put("Film_${p.id}_clip.mp4", "video/mp4", System.currentTimeMillis(), null) { fd -> Clip.write(engine, library.original(p.id), p.look, p.meter, fd.fileDescriptor) { filming = it } } }; say("Clip saved in Pictures / ${album(settings.album)}") }
+        try { if (library.free < 300_000_000) throw IOException("not enough free storage"); withContext(Dispatchers.IO) { put(fileName(p, "_clip.mp4"), "video/mp4", System.currentTimeMillis(), null) { fd -> Clip.write(engine, library.original(p.id), p.look, p.meter, fd.fileDescriptor) { filming = it } } }; say("Clip saved in Pictures / ${album(settings.album)}") }
         catch (e: CancellationException) { throw e } catch (e: Exception) { Log.w("Darkroom", "clip $id", e); say("Clip not saved: ${e.message}") } finally { filming = null; if (waiting == 0) engine.rest() }
     }
 
@@ -106,6 +106,8 @@ class Darkroom(private val context: Context, private val library: Library, priva
     }
 
     companion object {
+        /** "Film_20261230_175712_FujiPro400H.jpg". If there is one already, the gallery adds a number by itself. */
+        fun fileName(p: Photo, end: String) = "Film_${p.id}_${Films[p.look.film].name.filter { it.isLetterOrDigit() }}$end"
         /** A folder name every file system accepts. */
         fun album(s: String) = s.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), " ").trim().trim('.').take(60).trim().ifEmpty { "Kamcig Film" }
         private val EXIF = DateTimeFormatter.ofPattern("yyyy:MM:dd HH:mm:ss")

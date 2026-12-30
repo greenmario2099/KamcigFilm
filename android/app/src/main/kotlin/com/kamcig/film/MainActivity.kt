@@ -1,5 +1,6 @@
 package com.kamcig.film
 
+import androidx.core.content.IntentCompat
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -17,6 +18,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -68,6 +70,7 @@ class MainActivity : ComponentActivity() {
                     place == "camera" -> CameraScreen(app, this@MainActivity, camera, { askCamera.launch(Manifest.permission.CAMERA) }, { place = "photos" }, { place = "edit/$it" }, { notice = it })
                     else -> { BackHandler(camera) { place = "camera" }; Photos(app, { place = "edit/$it" }, { if (!camera) askCamera.launch(Manifest.permission.CAMERA); place = "camera" }, { place = "settings" }, { share(it, false) }, ::import, { notice = it }) }
                 }
+                LaunchedEffect(app.trouble) { app.trouble?.let { notice = it } }
                 Notice(notice, 96.dp) { notice = null }
             } }
         }
@@ -77,12 +80,12 @@ class MainActivity : ComponentActivity() {
     override fun onKeyDown(code: Int, event: KeyEvent): Boolean { val s = shutter; if (s != null && app.settings.volumeShutter && (code == KeyEvent.KEYCODE_VOLUME_DOWN || code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_CAMERA)) { if (event.repeatCount == 0) s(); return true }; return super.onKeyDown(code, event) }
 
     fun awake(yes: Boolean) = if (yes) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-    fun askForNotifications() { if (!granted(Manifest.permission.POST_NOTIFICATIONS)) askNotes.launch(Manifest.permission.POST_NOTIFICATIONS) }
+    fun askForNotifications() { if (android.os.Build.VERSION.SDK_INT >= 33 && !granted(Manifest.permission.POST_NOTIFICATIONS)) askNotes.launch(Manifest.permission.POST_NOTIFICATIONS) }
     private fun granted(p: String) = checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
 
     /** RAW files sent here from a gallery or a file manager. */
     private fun take(i: Intent?) {
-        val uris = when (i?.action) { Intent.ACTION_SEND -> listOfNotNull(i.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)); Intent.ACTION_SEND_MULTIPLE -> i.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java).orEmpty(); Intent.ACTION_VIEW -> listOfNotNull(i.data); else -> return }
+        val uris = when (i?.action) { Intent.ACTION_SEND -> listOfNotNull(IntentCompat.getParcelableExtra(i, Intent.EXTRA_STREAM, Uri::class.java)); Intent.ACTION_SEND_MULTIPLE -> IntentCompat.getParcelableArrayListExtra(i, Intent.EXTRA_STREAM, Uri::class.java).orEmpty(); Intent.ACTION_VIEW -> listOfNotNull(i.data); else -> return }
         if (uris.isNotEmpty()) { jump = "photos"; import(uris) }
     }
 
@@ -99,7 +102,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             val photos = ids.mapNotNull { app.library[it] }; if (photos.isEmpty()) return@launch
             val uris = if (originals) photos.map { FileProvider.getUriForFile(this@MainActivity, "$packageName.files", app.library.original(it.id), it.name.substringBeforeLast('.') + ".dng") } else {
-                val open = photos.filter { it.saved == null || it.edited || it.stage != Stage.SAVED }; if (open.isNotEmpty()) { notice = "Developing ${open.size} first"; app.darkroom.develop(open.map { it.id }) }
+                val open = photos.filter { it.prints.isEmpty() || it.edited || it.stage != Stage.SAVED }; if (open.isNotEmpty()) { notice = "Developing ${open.size} first"; app.darkroom.develop(open.map { it.id }) }
                 androidx.compose.runtime.snapshotFlow { ids.map { app.library[it]?.stage } }.first { all -> all.none { it == Stage.WAITING || it == Stage.DEVELOPING } }
                 ids.mapNotNull { app.library[it]?.takeIf { p -> p.stage == Stage.SAVED }?.saved?.let(Uri::parse) }
             }

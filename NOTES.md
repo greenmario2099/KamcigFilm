@@ -1,6 +1,15 @@
 # Working notes (for whoever continues this)
 
-**State, 30 December 2026, 0:10.** 0.6.1 (versionCode 7) is installed on the S23 Ultra as the release build and went to the user in the chat for the S22 (release/KamcigFilm-0.6.1.apk). 0.6 went out half an hour earlier; 0.6.1 only adds the smoother preview (`Newest.kt`). The final engine is proven on the S23 Ultra: 13 pictures equal to the PC's, night photos with all four lenses, "Graphics check passed". **On the S22 it has not run yet**: earlier builds of the evening did, and one of them may still be installed there, with a wrong warning about the graphics chip in Settings. Do not use 0.5: it can crash on the S22, and its night photos can come out 2.3 stops too bright on the S23 Ultra. Everything measured on both phones is in results/evidence/phones.txt.
+**State, 30 December 2026, 0.7** (versionCode 8). Built and tested on the PC only (61 app tests, 33 engine checks, no lint errors); it has run on no phone yet. Went to the user in the chat as release/KamcigFilm-0.7.apk. The S23 Ultra has 0.6.1 installed.
+
+**New in 0.7**, after the user sent a screenshot from a Galaxy S24 Ultra ("shows artifacts"), reported that a second look overwrote the first picture, and said that the app is meant for any phone:
+- **S24 Ultra:** its graphics chip reads textures wrong. Evidence and simulation in results/evidence/any_phone.txt. Every shader with tables exists twice, with textures and with ordinary memory (names ending in t, `TABLE2`/`TABLE3` in common.glsl). `studio_check` tries four ways and keeps the first that is right (files/engine/verdict: 32, 16, 132, 132-116; +100 = without textures). Textures come first only on chips where they were seen to work (`proven` in vk.h). **Not proven on a real S24 Ultra**: ask for a screenshot and the phone report (Settings).
+- Test switches on the PC: `FILM_FAULT=texture` (textures are read wrong), `FILM_UNKNOWN=1` (a phone we do not know), `FILM_VULKAN=1` (older driver).
+- **Every look its own picture:** `Photo.prints`; only the very same look replaces its picture. Files are called Film_<number>_<film>.jpg.
+- **Any phone:** Android 10 and up, plain ARMv8, `Report.kt`, RAW size chosen by `fitting`, lens shading not applied twice.
+- **50 MP RAW is shelved** at the user's wish and on the roadmap in PLAN.md. A control that made saved pictures smaller was written and taken out again: the user does not want it.
+
+**State of 0.6.1.** 0.6.1 (versionCode 7) is installed on the S23 Ultra as the release build and went to the user in the chat for the S22 (release/KamcigFilm-0.6.1.apk). 0.6 went out half an hour earlier; 0.6.1 only adds the smoother preview (`Newest.kt`). The final engine is proven on the S23 Ultra: 13 pictures equal to the PC's, night photos with all four lenses, "Graphics check passed". **On the S22 it has not run yet**: earlier builds of the evening did, and one of them may still be installed there, with a wrong warning about the graphics chip in Settings. Do not use 0.5: it can crash on the S22, and its night photos can come out 2.3 stops too bright on the S23 Ultra. Everything measured on both phones is in results/evidence/phones.txt.
 
 **New in 0.6**, all found on the phones:
 - **Crash** on the S22: a picture that arrived after its camera had been closed (`Pairing.kt`).
@@ -37,7 +46,7 @@
 4. (done: noise of the back lenses)
 5. Ask the user for one Expert RAW photo and see how it is packed (JPEG XL needs a decoder).
 6. Raise versionCode with every build that goes to the user, and leave the release build on the phone (7.5 MB, faster screens; same key, so photos and settings stay). `run-as`, phone.py's photo functions and shutter.py only work with the debug build.
-7. An idea: Samsung's own entries list a 50 MP RAW stream (8160 x 6120) for the main lens of both phones, as it did the 30 s. Not tried. The engine takes at most 17 MP at once, so such a photo would have to be developed in pieces.
+7. 50 MP RAW: shelved, see the roadmap in PLAN.md. Do not start it unasked.
 
 **Still to build:** sky finder on fresh photos, reminders, packed originals, a print-or-scan choice, live thumbnails in the camera's film list, more speed in the green and red/blue steps (60 of about 150 ms).
 
@@ -45,7 +54,7 @@
 
 ## Rules
 - The project is under git since 30 December 2026: private repository https://github.com/greenmario2099/KamcigFilm, branch main. Every version sent to the user gets a tag (v0.6.1 was the first). `.gitignore` keeps out personal photos (`testdata/from_*` and pictures made from them), test photos, APKs and keys; look at `git status` before every commit, above all for new pictures. The repository stays private.
-- User's rules: quality at least equal to AaronFilm, ideally clearly better; at least 50x faster; prove every function is the best choice and document it (DECISIONS.md); all AaronFilm features including Pro ones plus useful extras (FEATURES.md); auto white balance on by default; private use on S23 Ultra and S22 (Exynos).
+- User's rules: quality at least equal to AaronFilm, ideally clearly better; at least 50x faster; prove every function is the best choice and document it (DECISIONS.md); all AaronFilm features including Pro ones plus useful extras (FEATURES.md); auto white balance on by default; meant for any phone, built on S23 Ultra and S22 (Exynos); a second look never overwrites the picture saved before. The project stays private.
 - On the phones only our own app and temporary test files, which are removed again. Never touch the user's own photos in the app, not even to look at them.
 - Other devices may hang on the PC (a VR headset did): all scripts pick the Galaxy phone by its model. Set ANDROID_SERIAL when calling adb by hand.
 - The PC has 16 GB and is used for other things meanwhile, VR included. **On 29 December it overheated and switched off twice while four of our simulations ran at once; the user renewed the thermal paste.** Heavy tests run at low priority, at most two at once (`tests/all.sh` has two lanes, `tests/check_measure.sh` one; both continue where they were interrupted). Gradle is set to one small, low-priority program that ends after 3 minutes; no GPU tests while VR is running.
@@ -67,7 +76,7 @@
 - Our JPEGs are in Display P3, AaronFilm's in sRGB. Compare them only through `show` in film/sheet.py, or ours look pale.
 - testdata/from_phone holds copies of the user's own pictures from both apps, taken on 29 December with their consent; two portraits were deleted at their wish. `redscale_palette.py` needs the three Redscale ones. Never publish them.
 - fmaxf and fminf are real function calls for the PC's compiler: in loops over pixels write the comparison out.
-- No SVE instructions (`-march=armv8.2-a+fp16+dotprod`): the cores have them, Samsung switches them off, the program dies.
+- No SVE instructions (plain `-march=armv8-a` since 0.7): the cores have them, Samsung switches them off, the program dies.
 - The phone's clock speed changes by a factor of 2.3. Compare only numbers from one run, or alternate.
 - When shaders/params.glsl changes, change `Params` in host/film.h and `params()` in film/pack.py as well. REACH and PAIRS there must match RING and PAIRS in film.h.
 - Never read back from MEM_UPLOAD or MEM_GPU memory on the processor (a hundred times slower): calculate in ordinary memory, then copy.

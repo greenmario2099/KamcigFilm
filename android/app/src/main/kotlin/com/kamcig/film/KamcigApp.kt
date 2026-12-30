@@ -20,6 +20,7 @@ class KamcigApp : Application() {
     lateinit var full: Engine; internal set           // full quality: queue, zoomed-in view, thumbnails
     lateinit var darkroom: Darkroom; internal set
     var copied by mutableStateOf<Look?>(null)         // a look on its way from one photo to others
+    var trouble by mutableStateOf<String?>(null)      // something the user should know wherever they are
     var fresh by mutableIntStateOf(0)                 // counts up when a thumbnail has been made
 
     override fun onCreate() {
