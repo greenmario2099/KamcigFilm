@@ -7,7 +7,7 @@
 - Film files are version 7 for these, 6 for the five set aside and "No film" (still made by build_assets.py; must stay byte-identical).
 - **Four to six layers** run as a second group (`film_second`, `Params` par2) and end in printn.comp. The phone was 7 times slower than expected there: always measure new shader work on the phone.
 - **App:** Recipe.kt (`At` = places in the list of numbers, must match the enums in maker.h and `numbers` in library.py; `Cabinet` = the user's films in files/films), ui/Maker.kt. Film ids "own-..." are calculated from the content. "night500@7" marks a finished picture made with the film of version 0.7.
-- **The user's decisions:** no post-processing; punch from hard paper; normal paper for Pro 400H, C200, Mono; Portra, Gold and Ektar set aside; every setting researched (film_physics.txt has sources and remaining estimates). Asked at the end of the session: is the measured grain enough, or should the bold one (280 %) be the default again?
+- **The user's decisions:** no post-processing; punch from hard paper; normal paper for Pro 400H, C200, Mono; Portra, Gold and Ektar set aside; every setting researched (film_physics.txt has sources and remaining estimates). Grain starts at 100 %, as on real 35 mm film (chosen over the 280 % of version 0.7); Twilight and Redscale keep AaronFilm's.
 - Comparison sheets must let through a quarter of the light's colour (`samples.photo(film=...)`), or tungsten films look too warm.
 
 **New in 0.7**, after the user sent a screenshot from a Galaxy S24 Ultra ("shows artifacts"), reported that a second look overwrote the first picture, and said that the app is meant for any phone:
