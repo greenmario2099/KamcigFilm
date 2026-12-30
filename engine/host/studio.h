@@ -3,7 +3,7 @@
 #pragma once
 #include "film.h"
 #include "merge.h"
-#define FILMS 32
+#define FILMS 40
 #define BINS 64
 enum { AID_ZEBRA = 1, AID_PEAK = 2 };
 typedef struct { Film *f; FilmStock *stock[FILMS]; char name[FILMS][24]; int films; Dng live; float *gain[4]; int gains; } Studio;
@@ -12,8 +12,10 @@ typedef struct { int hist[4][BINS]; float burnt[3], black, sharp; } Aids;       
 static Studio *studio_open(const char *dir) { Studio *s = calloc(1, sizeof *s); s->f = film_open(dir); return s; }
 static FilmStock *studio_film(Studio *s, const char *name) {                // films are loaded when first used and then kept
     for (int i = 0; i < s->films; i++) if (!strcmp(s->name[i], name)) return s->stock[i];
-    if (s->films == FILMS || strlen(name) > 23 || strchr(name, '/')) fail("unknown film %.40s", name);
-    char p[512]; snprintf(p, sizeof p, "%s/stocks/%s.film", s->f->dir, name); FilmStock *t = stock_load(s->f, p); if (!t) fail("damaged film file %s", name);
+    if (strlen(name) > 23 || strchr(name, '/')) fail("unknown film %.40s", name);
+    // Films made in the app are called own-..., and every change makes a new one. When the shelf is full, the oldest of them goes back.
+    if (s->films == FILMS) { int i = 0; while (i < s->films && strncmp(s->name[i], "own-", 4)) i++; if (i == s->films) i = 0; Film *f = s->f; if (f->bound == s->stock[i]) f->bound = 0; f->ring_of = f->ring2_of = 0; stock_free(f, s->stock[i]); s->films--; memmove(&s->stock[i], &s->stock[i + 1], (s->films - i) * sizeof *s->stock); memmove(s->name[i], s->name[i + 1], (s->films - i) * sizeof *s->name); }
+    char p[512]; snprintf(p, sizeof p, "%s/%s/%s.film", s->f->dir, strncmp(name, "own-", 4) ? "stocks" : "../films", name); FILE *there = fopen(p, "rb"); if (!there) fail("unknown film %.40s", name); fclose(there); FilmStock *t = stock_load(s->f, p); if (!t) fail("damaged film file %s", name);
     strcpy(s->name[s->films], name); return s->stock[s->films++] = t;
 }
 // Narrows a photo to a window (x, y, w, h in sensor pixels, even numbers). The lens shading map keeps describing the whole sensor, and the
@@ -125,29 +127,29 @@ static void studio_about(const Studio *s, char *to, size_t n) { snprintf(to, n, 
 // ---- self-check ----
 // Graphics drivers make mistakes without saying so: the S23 Ultra's left out most of the picture until the shaders were written differently, and the S22's could not be tried
 // yet. So before its first photo the app develops a small calculated scene in three ways and compares it with what the PC got (check.bin, written by "checktest ... write").
-enum { CHECK_W = 768, CHECK_H = 576, CHECK_N = 24 * 18 * 3 };
+enum { CHECK_W = 768, CHECK_H = 576, CHECK_N = 24 * 18 * 3, PICTURES = 4 };
 static void studio_scene(uint16_t *px) {      // soft slopes, stripes, coloured squares, lamps; only whole numbers, so that every phone gets the very same one
     for (int y = 0; y < CHECK_H; y++) for (int x = 0; x < CHECK_W; x++) { int c = (y & 1) * 2 + (x & 1), k = c == 0 ? 11 : c == 3 ? 8 : 16, v = 40 + x * 300 / CHECK_W + y * 120 / CHECK_H, a = x / 96, b = y / 96; if ((a + b) % 3 == 0) v += 60 * ((x + y) / 5 % 2); if ((a * 5 + b * 3) % 7 == 0) { v = v * 2; k = (a + c) % 3 ? k / 2 : k; } int dx = x % 256 - 128, dy = y % 192 - 96, d = dx * dx + dy * dy; v += 90000 / (d + 60); if (d < 150) v = 9000; v = 64 + v * k / 16; px[y * CHECK_W + x] = (uint16_t)(v > 1023 ? 1023 : v); }
 }
-static int studio_compare(Studio *s, uint8_t *mean) {      // fills mean: colours of areas of 32 x 32 pixels, three pictures one after another
-    static const struct { const char *film; int bin, filter; } way[3] = { { "night500", 1, 0 }, { "twilight640", 1, F_CASE }, { "day250", 4, 0 } }; Dng *g = &s->live; Dng keep = *g; memset(g, 0, sizeof *g); uint16_t *px = malloc(CHECK_W * CHECK_H * 2); studio_scene(px); g->w = CHECK_W; g->h = CHECK_H; g->stride = CHECK_W; g->px = px; g->frame = CHECK_W; g->orient = 1; g->white = 1023; g->iso = 100; g->ill1 = 21; g->ill2 = 17; g->bits = 16; g->focal = 6; g->exposure = .01f; g->has_noise = 1; strcpy(g->model, "check");
+static int studio_compare(Studio *s, uint8_t *mean) {      // fills mean: colours of areas of 32 x 32 pixels, one picture after another; the last film has four layers and so needs the other print step
+    static const struct { const char *film; int bin, filter; } way[PICTURES] = { { "night500", 1, 0 }, { "twilight640", 1, F_CASE }, { "day250", 4, 0 }, { "fuji400h", 1, F_CASE } }; Dng *g = &s->live; Dng keep = *g; memset(g, 0, sizeof *g); uint16_t *px = malloc(CHECK_W * CHECK_H * 2); studio_scene(px); g->w = CHECK_W; g->h = CHECK_H; g->stride = CHECK_W; g->px = px; g->frame = CHECK_W; g->orient = 1; g->white = 1023; g->iso = 100; g->ill1 = 21; g->ill2 = 17; g->bits = 16; g->focal = 6; g->exposure = .01f; g->has_noise = 1; strcpy(g->model, "check");
     for (int i = 0; i < 4; i++) { g->black[i] = 64; g->cfa[i] = i == 0 ? 0 : i == 3 ? 2 : 1; } for (int i = 0; i < 9; i++) { static const double cm[9] = { .9, -.3, -.1, -.4, 1.2, .2, -.1, .2, .6 }; g->cm1[i] = g->cm2[i] = cm[i]; g->cc1[i] = g->cc2[i] = i % 4 == 0; } for (int i = 0; i < 3; i++) { g->ab[i] = 1; g->neutral[i] = i == 0 ? .65 : i == 2 ? .55 : 1; g->noise[2 * i] = 1e-4; g->noise[2 * i + 1] = 1e-7; }
     static float gain[4][13 * 17]; g->gm_w = 17; g->gm_h = 13; g->gm_org[0] = g->gm_org[1] = 0; g->gm_step[0] = 1. / 12; g->gm_step[1] = 1. / 16; for (int c = 0; c < 4; c++) { g->gain[c] = gain[c]; for (int i = 0; i < 13 * 17; i++) { const int x = i % 17 - 8, y = i / 17 - 6; gain[c][i] = 1 + (x * x + y * y) * (4 + c) / 512.f; } }      // a lens that gets darker towards the corners
-    int ok = 1; Film *f = s->f; const Dng *was = f->dng; for (int w = 0; w < 3; w++) { FilmStock *t = studio_film(s, way[w].film); FilmSettings o = t->defaults; o.grain = 0; o.filter = way[w].filter; o.amount = o.body = 1; o.auto_exposure = 0; f->live = 0; f->dng = g; f->map_ok = 0; film_measured(f, 0, 0, 0, 0); film_use(f, way[w].bin, &o, 0); film_develop(f, t, &o, 0, 0); const uint8_t *p = f->px.p; if (!p) { ok = 0; break; } int z = 32 / way[w].bin; for (int a = 0; a < 24 * 18; a++) for (int c = 0; c < 3; c++) { long q = 0; for (int y = 0; y < z; y++) for (int x = 0; x < z; x++) q += p[4 * ((size_t)(a / 24 * z + y) * f->w + a % 24 * z + x) + c]; mean[w * CHECK_N + a * 3 + c] = (uint8_t)((q + z * z / 2) / (z * z)); } }
+    int ok = 1; Film *f = s->f; const Dng *was = f->dng; for (int w = 0; w < PICTURES; w++) { FilmStock *t = studio_film(s, way[w].film); FilmSettings o = t->defaults; o.grain = 0; o.filter = way[w].filter; o.amount = o.body = 1; o.auto_exposure = 0; f->live = 0; f->dng = g; f->map_ok = 0; film_measured(f, 0, 0, 0, 0); film_use(f, way[w].bin, &o, 0); film_develop(f, t, &o, 0, 0); const uint8_t *p = f->px.p; if (!p) { ok = 0; break; } int z = 32 / way[w].bin; for (int a = 0; a < 24 * 18; a++) for (int c = 0; c < 3; c++) { long q = 0; for (int y = 0; y < z; y++) for (int x = 0; x < z; x++) q += p[4 * ((size_t)(a / 24 * z + y) * f->w + a % 24 * z + x) + c]; mean[w * CHECK_N + a * 3 + c] = (uint8_t)((q + z * z / 2) / (z * z)); } }
     f->dng = was; f->map_ok = 0; free(px); s->live = keep; return ok;
 }
 // How far the phone is from what the PC got: 0 = the same, below 1 = right. In the fine stripes a rounding error may turn the direction of a line, on the S23 Ultra in 1 of 50 areas; so up
 // to 2 % of all values may be off as long as the mean is right to 0.75. What drivers do wrong, such as leaving out tiles or reading textures wrong, is far more.
 static float studio_error(Studio *s, const uint8_t *want) {
-    uint8_t *got = malloc(3 * CHECK_N); int off = 0; long sum = 0; const int ran = studio_compare(s, got); for (int i = 0; ran && i < 3 * CHECK_N; i++) { int e = abs(got[i] - want[i]); sum += e; off += e > 3; }
-    free(got); return ran ? (float)fmax(off * 50. / (3 * CHECK_N), sum / (.75 * 3 * CHECK_N)) : 1e9f;
+    uint8_t *got = malloc(PICTURES * CHECK_N); int off = 0; long sum = 0; const int ran = studio_compare(s, got); for (int i = 0; ran && i < PICTURES * CHECK_N; i++) { int e = abs(got[i] - want[i]); sum += e; off += e > 3; }
+    free(got); return ran ? (float)fmax(off * 50. / (PICTURES * CHECK_N), sum / (.75 * PICTURES * CHECK_N)) : 1e9f;
 }
 static void studio_way(Studio *s, int tile, int plain) { if (s->f->tile == tile && s->f->v.plain == plain) return; if (s->f->v.plain != plain) { for (int i = 0; i < s->films; i++) stock_free(s->f, s->stock[i]); s->films = 0; } film_free(s->f); film_tile(s->f, tile, plain); }
 // Finds the way of calculating that is right on this phone. 1: the normal one. 2: small blocks. 3: tables in ordinary memory instead of textures. 4: both. 0: none is right, then the one with
 // the smallest error is used. Textures come first only on graphics chips where they have been seen to work; everywhere else the ways without them do, because a fault like that of the
 // S24 Ultra might show itself later than at the first start. The answer is written down for the next start: block size, + 100 without textures, then the errors of all ways tried.
 static int studio_check(Studio *s) {
-    char p[512], text[200]; snprintf(p, sizeof p, "%s/check.bin", s->f->dir); size_t n = 0; uint8_t *want = read_file(p, &n); if (n != 3 * CHECK_N) { free(want); return 1; }
+    char p[512], text[200]; snprintf(p, sizeof p, "%s/check.bin", s->f->dir); size_t n = 0; uint8_t *want = read_file(p, &n); if (n != PICTURES * CHECK_N) { free(want); return 1; }
     const int small = vk_small(&s->f->v); int best = -1, k = 0; float least = 1e30f; text[0] = 0;
     for (int i = 0; i < 4; i++) { const int w = s->f->v.proven ? i : i ^ 2; if (small && !(w & 1)) continue; studio_way(s, w & 1 ? 16 : 32, w >> 1); float e = studio_error(s, want); k += snprintf(text + k, sizeof text - k, " %d:%.2f", (w & 1 ? 16 : 32) + 100 * (w >> 1), e); if (e < least) { least = e; best = w; } if (e <= 1) break; }
     free(want); studio_way(s, best & 1 ? 16 : 32, best >> 1); const int good = least <= 1; snprintf(p, sizeof p, "%s/verdict", s->f->dir);

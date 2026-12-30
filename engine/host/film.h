@@ -14,6 +14,7 @@
 #include "jpeg.h"
 #include "polar.h"
 #include "measure.h"
+#include "maker.h"
 
 typedef struct {
     float exposure, scan;         // stops: more light on the film; brighter print
@@ -31,16 +32,19 @@ typedef struct {
 } FilmSettings;
 #define GLOW_N 64
 #define GLOW_STEP 28.0            // um between the points of a film's glow pattern
-typedef struct {
+typedef struct FilmStock {
     char name[40]; int mono, light, plain; FilmSettings defaults;      // plain: read the camera through its colour matrix only, without the forward matrix
-    float xyz2exp[9], coupler[9], halation[3], cloud[3], per_stop[3], range[4], overlap[9], fog[3], burnt[4], lamp, sky, glow[GLOW_N][3]; int nt, ln, np; float *pitch, *across, *down; const uint16_t *curve16, *look16; float two[5][2][9]; Img curves, look, rainbow;      // the tables once for the graphics chip and once for film_grey
+    float xyz2exp[9], coupler[9], halation[3], cloud[3], per_stop[3], range[4], overlap[9], fog[3], burnt[4], lamp, sky, glow[GLOW_N][3]; int nt, ln, np; float *pitch, *across, *down; const uint16_t *curve16, *look16; float two[5][2][9]; Img curves, look, rainbow;
+    int recipe, layers, waves; float width, to[6], couple[36]; const float *spec; void *file; struct FilmStock *more;     // films made by maker.h: number of layers, width of the picture on the film in mm, range of the print table, how layers hold each other back; with more than three layers light and dyes by wavelength, and layers 4 to 6 as a film of their own
+         // the tables once for the graphics chip and once for film_grey
 } FilmStock;
 typedef struct { double read, upload, front, film, pack, total; } FilmTimes;
 
 // Must match shaders/params.glsl
 typedef struct { int32_t size[4]; float black[4], scale[4], clip[4], ns[4], no[4], gain[4], cam[3][4], coupler[3][4], glow[4], curve[4], look[4], cloud[3][4], across[10][4], down[10][4], shift[4], grain[4], overlap[3][4], burnt[4]; int32_t source[4]; float filter_all[3][4], filter_part[3][4], filter_place[4], filter_delay[2][4], filter_turn[4], filter_base[4], filter_map[4]; int32_t filter_grid[4]; float filter_white[4], missed[4]; } Params;
-enum { S_RAW, S_GREEN, S_REDBLUE, S_EXPOSE, S_CALMFIND, S_CALMWIDE1, S_CALMWIDE2, S_CALMWIDE3, S_CALMWIDE4, S_CALM, S_SURVEY, S_FILTER, S_GLOWDOWN, S_GLOWROW, S_GLOW, S_EMULSION, S_INHIBIT, S_PRINT, S_DCT, S_HALF, S_BIN, S_LINEAR, S_FINE, S_PROBE, S_COUNT };
-static const char *STEP[S_COUNT] = { "raw", "green", "redblue", "expose", "calmfind", "calmwide", "calmwide", "calmwide", "calmwide", "calm", "survey", "filter", "glowdown", "glowrow", "glow", "emulsion", "inhibit", "print", "dct", "raw", "bin", "linear", "print", "print" };
+enum { S_RAW, S_GREEN, S_REDBLUE, S_EXPOSE, S_CALMFIND, S_CALMWIDE1, S_CALMWIDE2, S_CALMWIDE3, S_CALMWIDE4, S_CALM, S_SURVEY, S_FILTER, S_GLOWDOWN, S_GLOWROW, S_GLOW, S_EMULSION, S_FILTER2, S_GLOWDOWN2, S_GLOWROW2, S_GLOW2, S_EMULSION2, S_INHIBIT, S_INHIBIT2, S_PRINT, S_PRINTN, S_DCT, S_HALF, S_BIN, S_LINEAR, S_FINE, S_FINEN, S_PROBE, S_COUNT };
+static const char *STEP[S_COUNT] = { "raw", "green", "redblue", "expose", "calmfind", "calmwide", "calmwide", "calmwide", "calmwide", "calm", "survey", "filter", "glowdown", "glowrow", "glow", "emulsion", "filter", "glowdown", "glowrow", "glow", "emulsion", "inhibit", "inhibit", "print", "printn", "dct", "raw", "bin", "linear", "print", "printn", "print" };
+typedef struct { int32_t waves[4]; float from[4], over[4], couple[12][4], grain[4], cloud[3][4], shift[4], light[WLN][4][4]; } MixHead;      // must match shaders/printn.comp
 #define RING 24                   // reach of the glow, in cells of 8 sensor pixels; RING and PAIRS must match shaders/params.glsl
 #define PAIRS 5                   // the glow pattern as a sum of this many products "across times down"
 #define RAINBOW 768               // entries of the plastic's table, delays of 0 to 4800 nm; must match film/optics.py and shaders/filter.comp
@@ -48,8 +52,8 @@ static const char *STEP[S_COUNT] = { "raw", "green", "redblue", "expose", "calmf
 #define WORKERS 5                 // the S23 Ultra has 1 + 4 fast cores, the S22 has 1 + 3; more threads only add waiting
 
 typedef struct {
-    Vk v; char dir[400]; void *spv[S_COUNT]; size_t spn[S_COUNT]; Pass pass[S_COUNT]; VkCommandBuffer cb; int w, h, bin, rebuilt, tile; float cleaned; double ring_pix; const FilmStock *bound, *ring_of;
-    Buf par, raw, light, front, cells, map, film, small, rows, halo, inhib, px, coef, quant, ring, aid, tint; Img shade; Dng own; const Dng *dng; double noise[6], missed[3]; float cam2xyz[9], ae[2], kelvin, neutral[3], spot[4]; uint8_t *icc; size_t icc_n; Bind guide, by, gd, ot;
+    Vk v; char dir[400]; void *spv[S_COUNT]; size_t spn[S_COUNT]; Pass pass[S_COUNT]; VkCommandBuffer cb; int w, h, bin, rebuilt, tile; float cleaned; double ring_pix; const FilmStock *bound, *ring_of, *ring2_of;
+    Buf par2, ring2, film2, inhib2, mix, par, raw, light, front, cells, map, film, small, rows, halo, inhib, px, coef, quant, ring, aid, tint; Img shade; Dng own; const Dng *dng; double noise[6], missed[3]; float cam2xyz[9], ae[2], kelvin, neutral[3], spot[4]; uint8_t *icc; size_t icc_n; Bind guide, by, gd, ot;
     int tint_grey; int live, filtered, map_ok, keep_map, map_where, map_grid[2], map_cell, map_kind; float map_at[2], map_base[2], map_white[3], sky; signed char *brush; int brush_size[2], map_old_n; float *map_old; int8_t *measured; int measured_size[2]; float measured_turn[2];      // live = viewfinder; is a filter in the chain now; the map of polarised light: valid, made for, cells, 1 = measured, its corner in the photo, angle of the base picture
 } Film;
 
@@ -228,40 +232,56 @@ static void film_pairs(double (*q)[RING + 1], float *across, float *down) {
 }
 // The film's glow pattern averaged over cells of 8x8 sensor pixels, each layer adding up to 1. Only needed again for another film or picture size.
 static void film_ring(Film *f, const FilmStock *s, double pix) {
-    if (f->ring_of == s && f->ring_pix == pix) return;
-    static __thread double r[4][RING + 1][RING + 1]; double sum[3] = { 0 }; f->ring_of = s; f->ring_pix = pix;
+    const int second = s->recipe == 2; Buf *to = second ? &f->ring2 : &f->ring; if ((second ? f->ring2_of : f->ring_of) == s && f->ring_pix == pix) return; if (f->ring_pix != pix) f->ring_of = f->ring2_of = 0;
+    static __thread double r[4][RING + 1][RING + 1]; double sum[3] = { 0 }; *(second ? &f->ring2_of : &f->ring_of) = s; f->ring_pix = pix;
     for (int y = 0; y <= RING; y++) for (int x = y; x <= RING; x++) {           // the pattern is round, so one eighth is enough
         double v[3] = { 0 }; for (int a = 0; a < 8; a++) for (int b = 0; b < 8; b++) { double u = hypot(x + (b + .5) / 8 - .5, y + (a + .5) / 8 - .5) * pix * GLOW_CELL(f) / GLOW_STEP; int i = (int)u; if (i < GLOW_N - 1) for (int c = 0; c < 3; c++) v[c] += s->glow[i][c] + (s->glow[i + 1][c] - s->glow[i][c]) * (u - i); }
         for (int c = 0; c < 3; c++) { r[c][y][x] = r[c][x][y] = v[c]; sum[c] += v[c] * (x == y ? 1 : 2) * (x ? 2 : 1) * (y ? 2 : 1); }
     }
     for (int y = 0; y <= RING; y++) for (int x = 0; x <= RING; x++) { r[3][y][x] = 0; for (int c = 0; c < 3; c++) { r[c][y][x] = sum[c] > 0 ? r[c][y][x] / sum[c] : 0; r[3][y][x] += r[c][y][x] / 3; } }      // the fourth pattern is their average
-    for (int c = 0; c < 4; c++) film_pairs(r[c], (float *)f->ring.p + c, (float *)f->ring.p + 4 * PAIRS * (RING + 1) + c); vk_sync(&f->v, &f->ring, 0);
+    for (int c = 0; c < 4; c++) film_pairs(r[c], (float *)to->p + c, (float *)to->p + 4 * PAIRS * (RING + 1) + c); vk_sync(&f->v, to, 0);
 }
 
+// A film made by maker.h (version 7). Layers 4 to 6 become a second film that only knows the steps up to the densities.
+static uint8_t *stock_group(Film *f, FilmStock *s, uint8_t *p) {
+    #define TAKE(dst, k) memcpy(dst, p, (k) * 4), p += (k) * 4
+    TAKE(s->xyz2exp, 9); TAKE(s->halation, 3); TAKE(s->cloud, 3); TAKE(s->per_stop, 3); TAKE(s->glow, GLOW_N * 3); s->pitch = malloc(s->np * 4 * 61); TAKE(s->pitch, s->np * 61); s->across = s->pitch + s->np; s->down = s->across + s->np * 30;
+    #undef TAKE
+    for (int i = 0; i < 3; i++) s->overlap[4 * i] = 1; s->burnt[3] = 1;      // the film gate is black, so nothing outside the picture glows into it
+    s->range[2] = (float)(-4 * log2(10)); s->range[3] = -s->range[2]; s->curve16 = (uint16_t *)p; s->curves = vk_table16(&f->v, s->nt, 3, 1, s->curve16); p += s->nt * 3 * 8; memcpy(s->two, p, sizeof s->two); p += sizeof s->two; s->rainbow = vk_table16(&f->v, RAINBOW, 1, 1, (uint16_t *)p); return p + RAINBOW * 8;
+}
+static FilmStock *stock_recipe(Film *f, uint8_t *d, size_t n) {
+    uint32_t h[8]; memcpy(h, d, 32); FilmStock *s = calloc(1, sizeof *s); const int more = h[7] > 3; const size_t group = 36 + 12 * 3 + GLOW_N * 12 + (size_t)h[4] * 244 + (size_t)h[2] * 24 + sizeof s->two + RAINBOW * 8, look = (size_t)h[3] * h[3] * h[3] * 16; int32_t waves = 0; const size_t light = 32 + 40 + 40 + 24 + 144 + group * (more ? 2 : 1);
+    if (h[7] < 1 || h[7] > 6 || n < light + (more ? 4 : 0) + look) { free(s); return 0; } if (more) memcpy(&waves, d + light, 4); if (waves < 0 || waves > WLN || n != light + (more ? 4 + (size_t)waves * 64 : 0) + look) { free(s); return 0; }
+    s->recipe = 1; s->file = d; s->nt = h[2]; s->ln = h[3]; s->np = h[4]; s->mono = h[5]; s->light = h[6]; s->layers = h[7]; memcpy(s->name, d + 32, 40); s->name[39] = 0; float e[10]; memcpy(e, d + 72, 40); memcpy(s->to, d + 112, 24); memcpy(s->couple, d + 136, 144); uint8_t *p = stock_group(f, s, d + 280);
+    s->lamp = e[0]; s->sky = e[1]; s->plain = e[2] > 0; s->width = e[9]; s->defaults = (FilmSettings){ .kelvin = e[3], .mood = e[4], .grain = e[5], .punch = e[6], .auto_exposure = e[7] > 0, .rebuild = e[8] > 0, .halation = 1, .clean = 1, .quality = 92, .seed = 1 }; for (int i = 0; i < 9; i++) s->coupler[i] = s->mono ? (i % 4 ? 0 : s->couple[0]) : s->couple[i / 3 * 6 + i % 3]; s->range[0] = s->to[0]; s->range[1] = s->to[3];
+    if (more) { FilmStock *m = s->more = calloc(1, sizeof *m); m->recipe = 2; m->nt = s->nt; m->ln = s->ln; m->np = s->np; m->light = s->light; m->plain = s->plain; m->lamp = s->lamp; m->sky = s->sky; m->width = s->width; m->defaults = s->defaults; memcpy(m->range, s->range, sizeof m->range); p = stock_group(f, m, p); s->waves = waves; s->spec = (const float *)(p + 4); p += 4 + (size_t)waves * 64; }
+    s->look16 = (uint16_t *)p; s->look = vk_table16(&f->v, s->ln, s->ln, 2 * s->ln, s->look16); return s;
+}
 static FilmStock *stock_load(Film *f, const char *path) {
-    size_t n; uint8_t *d = read_file(path, &n), *p = d; FilmStock *s = calloc(1, sizeof *s); uint32_t h[7]; memcpy(h, p, 28); if (memcmp(p, "FILM", 4) || h[1] != 6) { free(d); free(s); return 0; }
+    size_t n; uint8_t *d = read_file(path, &n), *p = d; FilmStock *s = calloc(1, sizeof *s); uint32_t h[7]; if (n < 100) { free(d); free(s); return 0; } memcpy(h, p, 28); if (!memcmp(p, "FILM", 4) && h[1] == 7) { free(s); s = stock_recipe(f, d, n); if (!s) free(d); return s; } if (memcmp(p, "FILM", 4) || h[1] != 6) { free(d); free(s); return 0; }
     p += 28; s->nt = h[2]; s->ln = h[3]; s->np = h[4]; s->mono = h[5]; s->light = h[6]; memcpy(s->name, p, 40); s->name[39] = 0; p += 40;
     #define TAKE(dst, k) memcpy(dst, p, (k) * 4), p += (k) * 4
     TAKE(s->xyz2exp, 9); TAKE(s->coupler, 9); TAKE(s->halation, 3); TAKE(s->cloud, 3); TAKE(s->per_stop, 3); TAKE(s->range, 4); TAKE(s->overlap, 9); TAKE(s->fog, 3); TAKE(s->burnt, 4); float d_[9]; TAKE(d_, 9); TAKE(s->glow, GLOW_N * 3);
     s->lamp = d_[0]; s->sky = d_[1]; s->plain = d_[2] > 0; s->defaults = (FilmSettings){ .kelvin = d_[3], .mood = d_[4], .grain = d_[5], .punch = d_[6], .auto_exposure = d_[7] > 0, .rebuild = d_[8] > 0, .halation = 1, .clean = 1, .quality = 92, .seed = 1 }; s->pitch = malloc(s->np * 4 * 61); TAKE(s->pitch, s->np); s->across = s->pitch + s->np; TAKE(s->across, s->np * 30); s->down = s->across + s->np * 30; TAKE(s->down, s->np * 30);
     #undef TAKE
-    s->curve16 = (uint16_t *)p; s->curves = vk_table16(&f->v, s->nt, 3, 1, s->curve16); p += s->nt * 3 * 8; s->look16 = (uint16_t *)p; s->look = vk_table16(&f->v, s->ln, s->ln, 2 * s->ln, s->look16); p += (size_t)s->ln * s->ln * s->ln * 16; memcpy(s->two, p, sizeof s->two); p += sizeof s->two; s->rainbow = vk_table16(&f->v, RAINBOW, 1, 1, (uint16_t *)p); return s;      // d stays: 0.6 MB per film in use
+    s->curve16 = (uint16_t *)p; s->curves = vk_table16(&f->v, s->nt, 3, 1, s->curve16); p += s->nt * 3 * 8; s->look16 = (uint16_t *)p; s->look = vk_table16(&f->v, s->ln, s->ln, 2 * s->ln, s->look16); p += (size_t)s->ln * s->ln * s->ln * 16; memcpy(s->two, p, sizeof s->two); p += sizeof s->two; s->rainbow = vk_table16(&f->v, RAINBOW, 1, 1, (uint16_t *)p); s->file = d; return s;      // d stays: 0.6 MB per film in use
 }
 
 // Three steps work in blocks of up to 32 x 32 pixels. That is fastest, but not every graphics chip allows blocks that large, and a faulty driver may stumble over them.
 // So they exist in a careful version with 16 x 16 as well. Which one is right for a phone, the self-check finds out (studio_check) and writes down.
 static int film_verdict(const char *dir) { char p[512]; snprintf(p, sizeof p, "%s/verdict", dir); FILE *f = fopen(p, "rb"); int v = 0; if (f) { if (fscanf(f, "%d", &v) != 1) v = 0; fclose(f); } return v; }
-// Gives a film back that was loaded for another way of calculating. Its numbers (0.6 MB) stay behind; that happens a few times in the life of an app at most.
-static void stock_free(Film *f, FilmStock *s) { vk_free_img(&f->v, &s->curves); vk_free_img(&f->v, &s->look); vk_free_img(&f->v, &s->rainbow); free(s->pitch); free(s); }
+// Gives a film back that was loaded for another way of calculating, or a film of the user's own that has been changed since.
+static void stock_free(Film *f, FilmStock *s) { if (s->more) stock_free(f, s->more); vk_free_img(&f->v, &s->curves); if (s->recipe < 2) vk_free_img(&f->v, &s->look); vk_free_img(&f->v, &s->rainbow); free(s->pitch); free(s->file); free(s); }
 // The way this phone calculates right: tile = 32 or 16 pixels per block, plain = tables without textures. Films already loaded have to be loaded again afterwards.
 static void film_tile(Film *f, int tile, int plain) {
-    static const char *const TABLES = " raw bin expose calmfind linear filter inhibit print "; char p[512], name[24]; const int all_ = plain != f->v.plain; if (all_) { vk_free_img(&f->v, &f->shade); f->bound = 0; } f->tile = tile; f->v.plain = plain;
-    for (int i = 0; i < S_COUNT; i++) { int two = !strcmp(STEP[i], "green") || !strcmp(STEP[i], "redblue") || !strcmp(STEP[i], "print"); snprintf(name, sizeof name, " %s ", STEP[i]); const int table = strstr(TABLES, name) != 0; if (f->spv[i] && !two && !(table && all_)) continue; free(f->spv[i]); snprintf(p, sizeof p, "%s/%s/%s%s%s.spv", f->dir, f->v.old ? "spv11" : "spv", STEP[i], two && tile == 16 ? "16" : "", table && plain ? "t" : ""); f->spv[i] = read_file(p, &f->spn[i]); memset(&f->pass[i], 0, sizeof f->pass[i]); }
+    static const char *const TABLES = " raw bin expose calmfind linear filter inhibit print printn "; char p[512], name[24]; const int all_ = plain != f->v.plain; if (all_) { vk_free_img(&f->v, &f->shade); f->bound = 0; } f->tile = tile; f->v.plain = plain;
+    for (int i = 0; i < S_COUNT; i++) { int two = !strcmp(STEP[i], "green") || !strcmp(STEP[i], "redblue") || !strncmp(STEP[i], "print", 5); snprintf(name, sizeof name, " %s ", STEP[i]); const int table = strstr(TABLES, name) != 0; if (f->spv[i] && !two && !(table && all_)) continue; free(f->spv[i]); snprintf(p, sizeof p, "%s/%s/%s%s%s.spv", f->dir, f->v.old ? "spv11" : "spv", STEP[i], two && tile == 16 ? "16" : "", table && plain ? "t" : ""); f->spv[i] = read_file(p, &f->spn[i]); memset(&f->pass[i], 0, sizeof f->pass[i]); }
 }
 static Film *film_open(const char *dir) {                                   // dir holds spv/, stocks/ and p3.icc
     Film *f = calloc(1, sizeof *f); char p[512]; snprintf(f->dir, sizeof f->dir, "%s", dir); size_t cn = 0; void *c = 0; snprintf(p, sizeof p, "%s/pipelines.cache", dir); FILE *t = fopen(p, "rb"); if (t) { fseek(t, 0, SEEK_END); long k = ftell(t); fclose(t); if (k > 32) c = read_file(p, &cn); }
     f->v = vk_open(c, cn); free(c); { const int known = film_verdict(dir); film_tile(f, vk_small(&f->v) || known % 100 == 16 ? 16 : 32, known > 100); }
-    snprintf(p, sizeof p, "%s/p3.icc", dir); f->icc = read_file(p, &f->icc_n); f->par = vk_buffer(&f->v, sizeof(Params), MEM_CONSTANT); f->quant = vk_buffer(&f->v, 512, MEM_UPLOAD); f->ring = vk_buffer(&f->v, 2 * PAIRS * (RING + 1) * 16, MEM_CONSTANT); f->cb = vk_cmd(&f->v); return f;
+    snprintf(p, sizeof p, "%s/p3.icc", dir); f->icc = read_file(p, &f->icc_n); f->par = vk_buffer(&f->v, sizeof(Params), MEM_CONSTANT); f->quant = vk_buffer(&f->v, 512, MEM_UPLOAD); f->ring = vk_buffer(&f->v, 2 * PAIRS * (RING + 1) * 16, MEM_CONSTANT); f->ring2 = vk_buffer(&f->v, 2 * PAIRS * (RING + 1) * 16, MEM_CONSTANT); f->par2 = vk_buffer(&f->v, sizeof(Params), MEM_CONSTANT); f->mix = vk_buffer(&f->v, sizeof(MixHead), MEM_UPLOAD); f->cb = vk_cmd(&f->v); return f;
 }
 static void film_save_cache(Film *f) { size_t n = 0; char p[512]; vkGetPipelineCacheData(f->v.dev, f->v.cache, &n, 0); void *d = malloc(n); if (vkGetPipelineCacheData(f->v.dev, f->v.cache, &n, d) == VK_SUCCESS) { char q[560]; snprintf(p, sizeof p, "%s/pipelines.cache", f->dir); snprintf(q, sizeof q, "%s.%d.%zx", p, (int)getpid(), (size_t)f); FILE *o = fopen(q, "wb"); if (o) { size_t k = fwrite(d, 1, n, o); if (fclose(o) || k != n || rename(q, p)) remove(q); } } free(d); }      // written beside it and then put in its place: two engines may save at once, and an app can be closed at any moment
 
@@ -270,7 +290,7 @@ static void film_step(Film *f, int s, const Bind *b, int nb, const int32_t *spec
 // Buffers and pipelines depend only on the picture size, so photos of the same size reuse everything.
 // The three mosaic buffers of steps 1-4 live inside `film`, which is not needed until step 7.
 // Gives back all memory that depends on the picture size, for example when the app goes to the background. The next photo gets it again.
-static void film_free(Film *f) { Buf *all_[] = { &f->front, &f->cells, &f->map, &f->light, &f->film, &f->small, &f->rows, &f->halo, &f->inhib, &f->px, &f->coef, &f->aid }; for (int i = 0; i < 12; i++) vk_free(&f->v, all_[i]); f->bound = 0; f->w = f->h = f->bin = 0; f->filtered = -1; f->map_ok = 0; }
+static void film_free(Film *f) { Buf *all_[] = { &f->front, &f->cells, &f->map, &f->light, &f->film, &f->small, &f->rows, &f->halo, &f->inhib, &f->px, &f->coef, &f->aid, &f->film2, &f->inhib2 }; for (int i = 0; i < 14; i++) vk_free(&f->v, all_[i]); f->bound = 0; f->w = f->h = f->bin = 0; f->filtered = -1; f->map_ok = 0; }
 static void film_resize(Film *f, int w, int h, int bin) {
     if (f->w == w && f->h == h && f->bin == bin) return;
     VkDeviceSize n = (VkDeviceSize)w * h, al = 256, o1 = (n * 2 + al - 1) / al * al, o2 = o1 + (n * 4 + al - 1) / al * al; Buf map = f->map; if (f->keep_map) memset(&f->map, 0, sizeof f->map); film_free(f); if (f->keep_map) { f->map = map; f->map_ok = 1; }      // a part of the photo uses the map of the whole
@@ -299,7 +319,14 @@ static void film_bind_stock(Film *f, const FilmStock *s) {
     if (f->bound == s) return;
     Bind P = { &f->par }, cu = { 0, &s->curves }, lo = { 0, &s->look }; film_step(f, S_INHIBIT, (Bind[]){ P, { &f->film }, cu, { &f->inhib } }, 4, 0, 0); film_step(f, S_PRINT, (Bind[]){ P, { &f->film }, { &f->inhib }, cu, lo, { &f->px } }, 6, 0, 0); f->bound = s;
 }
-static void film_go(Film *f, int first, int last, const int size[][2]) { vk_begin(f->cb); for (int s = first; s <= last; s++) { vk_dispatch(f->cb, &f->pass[s], 0, 0, size[s][0], size[s][1], 1); vk_barrier(f->cb, s == last); } vk_run(&f->v, f->cb); }
+// Layers 4 to 6 go the same way as the first three, after them, and use the same memory where nothing is needed any more. Only their light on the film and their inhibitor stay beside the others.
+static void film_second(Film *f, const FilmStock *s, int on) {
+    const FilmStock *m = s->more; const int ic = INHIB_CELL(f); VkDeviceSize n = (VkDeviceSize)f->w * f->h * 8, n4 = (VkDeviceSize)up(f->w, ic) * up(f->h, ic) * 8; if (f->film2.n < n) { vk_free(&f->v, &f->film2); f->film2 = vk_buffer(&f->v, n, MEM_GPU); } if (f->inhib2.n < n4) { vk_free(&f->v, &f->inhib2); f->inhib2 = vk_buffer(&f->v, n4, MEM_GPU); }
+    Bind P = { &f->par2 }, in = { on ? &f->front : &f->light }, cu = { 0, &m->curves }; if (on) film_step(f, S_FILTER2, (Bind[]){ P, { &f->light }, { &f->map }, { 0, &m->rainbow }, { &f->front } }, 5, 0, 0);
+    film_step(f, S_GLOWDOWN2, (Bind[]){ P, in, { &f->small } }, 3, 0, 0); film_step(f, S_GLOWROW2, (Bind[]){ P, { &f->small }, { &f->ring2 }, { &f->rows } }, 4, 0, 0); film_step(f, S_GLOW2, (Bind[]){ P, { &f->rows }, { &f->ring2 }, { &f->halo } }, 4, 0, 0); film_step(f, S_EMULSION2, (Bind[]){ P, in, { &f->halo }, { &f->film2 } }, 4, 0, 0); film_step(f, S_INHIBIT2, (Bind[]){ P, { &f->film2 }, cu, { &f->inhib2 } }, 4, 0, 0);
+}
+static void film_printn(Film *f, const FilmStock *s, int step, const Buf *out, const int32_t *spec, int ns) { film_step(f, step, (Bind[]){ { &f->par }, { &f->film }, { &f->inhib }, { 0, &s->curves }, { 0, &s->look }, { out }, { &f->film2 }, { &f->inhib2 }, { 0, &s->more->curves }, { &f->mix } }, 10, spec, ns); }
+static void film_go(Film *f, int first, int last, const int size[][2]) { while (last > first && !size[last][0]) last--; vk_begin(f->cb); for (int s = first; s <= last; s++) { if (!size[s][0]) continue; vk_dispatch(f->cb, &f->pass[s], 0, 0, size[s][0], size[s][1], 1); vk_barrier(f->cb, s == last); } vk_run(&f->v, f->cb); }
 
 // Up to 1: real film as Kodak measured it. Beyond that red and green grow faster than blue, until all three are equally strong:
 // blue is so coarse on real film that growing with the others would end in colour noise. For the same reason the colour share (o[3]) drops to 75 %. Black-and-white
@@ -321,17 +348,17 @@ static void film_filter_params(Film *f, const FilmStock *s, const FilmSettings *
     for (int i = 0; i < 2; i++) { p->filter_map[i] = (g->at[i] - f->map_at[i]) / f->map_cell; p->filter_map[2 + i] = f->bin / (float)f->map_cell; p->filter_grid[i] = f->map_grid[i]; } for (int i = 0; i < 3; i++) p->filter_white[i] = f->map_white[i]; p->filter_grid[2] = f->map_kind;
 }
 static void film_params(Film *f, const FilmStock *s, const FilmSettings *o, Params *p) {
-    const Dng *g = f->dng; memset(p, 0, sizeof *p); double pix = 36000.0 / g->frame * f->bin; p->size[0] = f->w; p->size[1] = f->h; p->source[0] = g->w; p->source[1] = g->h; p->source[2] = f->bin; p->source[3] = (g->exposure >= .3) | (!g->linear && dng_cut(g->black, g->white)) << 1 | (g->iso >= 400) << 2 | dng_ours(g) << 3; p->size[2] = g->cfa[0] | g->cfa[1] << 2 | g->cfa[2] << 4 | g->cfa[3] << 6 | (o->rebuild ? 256 : 0); p->size[3] = o->seed;
+    const Dng *g = f->dng; memset(p, 0, sizeof *p); double pix = (s && s->recipe ? s->width : 36) * 1000.0 / g->frame * f->bin; p->size[0] = f->w; p->size[1] = f->h; p->source[0] = g->w; p->source[1] = g->h; p->source[2] = f->bin; p->source[3] = (g->exposure >= .3) | (!g->linear && dng_cut(g->black, g->white)) << 1 | (g->iso >= 400) << 2 | dng_ours(g) << 3; p->size[2] = g->cfa[0] | g->cfa[1] << 2 | g->cfa[2] << 4 | g->cfa[3] << 6 | (o->rebuild ? 256 : 0); p->size[3] = o->seed;
     for (int i = 0; i < 4; i++) { int c = g->cfa[i]; double n = g->neutral[c]; p->black[i] = g->black[i]; p->scale[i] = (float)(1 / (g->white - g->black[i]) / n); p->clip[i] = (float)(1 / n); p->ns[i] = (float)(f->noise[2 * c] / n); p->no[i] = (float)(f->noise[2 * c + 1] / (n * n)); p->missed[i] = (float)(f->missed[c] * p->scale[i]); }
     if (g->gm_w) { p->gain[0] = (float)((-g->gm_org[1] / g->gm_step[1] + .5) / g->gm_w); p->gain[1] = (float)((-g->gm_org[0] / g->gm_step[0] + .5) / g->gm_h); p->gain[2] = (float)(1 / g->gm_step[1] / g->gm_w); p->gain[3] = (float)(1 / g->gm_step[0] / g->gm_h); } else p->gain[0] = p->gain[1] = .5f;
     p->cloud[0][3] = o->clean; if (f->bin == 1) { float top = 0; for (int i = 0; i < 4; i++) if (p->no[i] > top) top = p->no[i]; p->cam[0][3] = 3 * sqrtf(top); p->cam[1][3] = !g->linear && dng_cut(g->black, g->white) ? (float)fmin(fmax(.45 * g->iso / 640, 1), 2.25) : 1; }      // room for noise below black; after the noise filter a third of it is left
     if (!s) return;
-    double e = (o->auto_exposure ? (o->auto_exposure == 2 ? pow(2, o->meter) : f->ae[0]) * pow(2, -.3 * o->punch) :      // the punchy print is meant a little darker
+    double e = (o->auto_exposure ? (o->auto_exposure == 2 ? pow(2, o->meter) : f->ae[0]) * pow(2, s->recipe ? 0 : -.3 * o->punch) :      // the punchy print is meant a little darker; a recipe says itself how dark its paper is printed
                 pow(2, fmax(-3, fmin(3, g->baseline_ev)))) * pow(2, o->exposure) / .18; /* without the meter, follow the brightness hint in the file */ for (int i = 0; i < 3; i++) for (int k = 0; k < 3; k++) { double m = 0; for (int j = 0; j < 3; j++) m += s->xyz2exp[3 * i + j] * f->cam2xyz[3 * j + k]; p->cam[i][k] = (float)(m * e); p->coupler[i][k] = s->coupler[3 * i + k]; }
     p->glow[3] = s->lamp; p->cloud[2][3] = s->sky; for (int i = 0; i < 3; i++) { for (int k = 0; k < 3; k++) p->overlap[i][k] = s->overlap[3 * i + k]; p->overlap[i][3] = s->fog[i]; p->burnt[i] = log2f(1 + s->burnt[i]); } p->burnt[3] = s->burnt[3];
     for (int i = 0; i < 3; i++) { p->glow[i] = s->halation[i] * o->halation; p->shift[i] = s->per_stop[i] * o->scan; double u = s->cloud[i] / pix, a = exp(-.5 / (u * u + .09)), c = 1 / (1 + 2 * a); p->cloud[0][i] = (float)(c * c); p->cloud[1][i] = (float)(c * c * a); p->cloud[2][i] = (float)(c * c * a * a); }      // .09: scanner optics, sigma 0.3 pixel
     p->curve[0] = s->range[2]; p->curve[1] = 1 / (s->range[3] - s->range[2]); p->curve[2] = (float)s->nt; p->curve[3] = (float)pow(2, -pix * pix / (8.82 * 8.82));      // colour grain is about 7.5 um soft
-    double g3[4]; grain_layers(o->grain, s->mono, g3); p->cloud[1][3] = (float)g3[3]; for (int i = 0; i < 3; i++) p->grain[i] = (float)(g3[i] / pix); p->grain[3] = o->punch; p->look[0] = s->range[0]; p->look[1] = 1 / (s->range[1] - s->range[0]); p->look[2] = (float)s->ln; p->look[3] = (float)s->mono;
+    double g3[4] = { o->grain, o->grain, o->grain, 1 }; if (!s->recipe) grain_layers(o->grain, s->mono, g3); p->cloud[1][3] = (float)g3[3]; for (int i = 0; i < 3; i++) p->grain[i] = (float)(g3[i] / pix); p->grain[3] = o->punch; p->look[0] = s->range[0]; p->look[1] = 1 / (s->range[1] - s->range[0]); p->look[2] = (float)s->ln; p->look[3] = (float)(s->mono + (s->recipe ? 2 : 0));
     int i = 0; while (i < s->np - 2 && s->pitch[i + 1] < pix) i++; float u = (float)fmin(1, fmax(0, log(pix / s->pitch[i]) / log(s->pitch[i + 1] / s->pitch[i]))); for (int k = 0; k < 10; k++) for (int c = 0; c < 3; c++) { int q = i * 30 + k * 3 + c; p->across[k][c] = s->across[q] * (1 - u) + s->across[q + 30] * u; p->down[k][c] = s->down[q] * (1 - u) + s->down[q + 30] * u; }
     film_ring(f, s, pix); if (f->filtered > 0) film_filter_params(f, s, o, e, p);
 }
@@ -449,11 +476,17 @@ static void film_map(Film *f, const FilmSettings *o) {
     f->map_ok = 1; f->map_kind = 0; f->map_where = o->where; f->map_grid[0] = w; f->map_grid[1] = h;
 }
 static void film_filter(Film *f, const FilmStock *s, const FilmSettings *o) { film_map(f, o); film_step(f, S_FILTER, (Bind[]){ { &f->par }, { &f->light }, { &f->map }, { 0, &s->rainbow }, { &f->front } }, 5, 0, 0); }
+// Settings of layers 4 to 6, and what the print needs to know about all six.
+static void film_more(Film *f, const FilmStock *s, const FilmSettings *o) {
+    film_params(f, s->more, o, f->par2.p); vk_sync(&f->v, &f->par2, 0); const Params *q = f->par2.p; MixHead *m = f->mix.p; m->waves[0] = s->waves; for (int c = 0; c < 3; c++) { m->from[c] = s->to[c]; m->over[c] = 1 / (s->to[3 + c] - s->to[c]); } for (int i = 0; i < 6; i++) for (int k = 0; k < 6; k++) m->couple[2 * i + k / 3][k % 3] = s->couple[6 * i + k];
+    memcpy(m->grain, q->grain, 16); memcpy(m->cloud, q->cloud, 48); memcpy(m->shift, q->shift, 16); memcpy(m->light, s->spec, (size_t)s->waves * 64); vk_sync(&f->v, &f->mix, 0);
+}
 // Leaves RGBA pixels in f->px. With jpeg_n, also returns a finished JPEG file (malloc'd).
 static uint8_t *film_develop(Film *f, const FilmStock *s, const FilmSettings *o, size_t *jpeg_n, FilmTimes *t) {
-    double a = now_ms(); int w = f->w, h = f->h; if (o->rebuild != f->rebuilt || o->clean != f->cleaned) film_front(f, o); int on = film_filtered(f, o); film_chain(f, on); if (on) film_filter(f, s, o); film_bind_stock(f, s); film_colour(f, o, s); film_params(f, s, o, f->par.p); vk_sync(&f->v, &f->par, 0); uint8_t q[128]; jpeg_quant(o->quality, q); for (int i = 0; i < 128; i++) ((float *)f->quant.p)[i] = 1.f / q[i]; vk_sync(&f->v, &f->quant, 0);
+    double a = now_ms(); int w = f->w, h = f->h; if (o->rebuild != f->rebuilt || o->clean != f->cleaned) film_front(f, o); int on = film_filtered(f, o); film_chain(f, on); if (on) film_filter(f, s, o); film_bind_stock(f, s); film_colour(f, o, s); film_params(f, s, o, f->par.p); vk_sync(&f->v, &f->par, 0); if (s->more) { film_more(f, s, o); film_second(f, s, on); film_printn(f, s, S_PRINTN, &f->px, 0, 0); } uint8_t q[128]; jpeg_quant(o->quality, q); for (int i = 0; i < 128; i++) ((float *)f->quant.p)[i] = 1.f / q[i]; vk_sync(&f->v, &f->quant, 0);
     int gc = GLOW_CELL(f), ic = INHIB_CELL(f), size[S_COUNT][2] = { [S_FILTER] = { up(w, 16), up(h, 16) }, [S_GLOWDOWN] = { up(up(w, gc), 8), up(up(h, gc), 8) }, [S_GLOWROW] = { up(up(w, gc), 64), up(h, gc) }, [S_GLOW] = { up(w, gc), up(up(h, gc), 64) }, [S_EMULSION] = { up(w, 16), up(h, 16) }, [S_INHIBIT] = { up(up(w, ic), 8), up(up(h, ic), 8) }, [S_PRINT] = { up(w, f->tile), up(h, 16) }, [S_DCT] = { up(w, 8), up(h, 8) } };
-    film_go(f, on ? S_FILTER : S_GLOWDOWN, jpeg_n ? S_DCT : S_PRINT, size); double b = now_ms(); if (t) t->film = b - a; if (!jpeg_n) { vk_sync(&f->v, &f->px, 1); return 0; }
+    if (s->more) { static const int again[][2] = { { S_FILTER, S_FILTER2 }, { S_GLOWDOWN, S_GLOWDOWN2 }, { S_GLOWROW, S_GLOWROW2 }, { S_GLOW, S_GLOW2 }, { S_EMULSION, S_EMULSION2 }, { S_INHIBIT, S_INHIBIT2 }, { S_PRINT, S_PRINTN } }; for (int i = on ? 0 : 1; i < 7; i++) memcpy(size[again[i][1]], size[again[i][0]], sizeof size[0]); size[S_PRINT][0] = 0; }
+    film_go(f, on ? S_FILTER : S_GLOWDOWN, jpeg_n ? S_DCT : S_PRINTN, size); double b = now_ms(); if (t) t->film = b - a; if (!jpeg_n) { vk_sync(&f->v, &f->px, 1); return 0; }
     vk_sync(&f->v, &f->coef, 1); uint8_t ex[1024]; int en = film_exif(f->dng, w, h, ex);
     uint8_t *j = jpeg_encode(f->coef.p, w, h, q, ex, en, f->icc, (int)f->icc_n, WORKERS, jpeg_n); if (t) t->pack = now_ms() - b; return j;
 }
@@ -462,14 +495,23 @@ static double from_half(uint16_t h) { int e = h >> 10 & 31, m = h & 1023; double
 static double to_light(double c) { return c <= .04045 ? c / 12.92 : pow((c + .055) / 1.055, 2.4); }      // screen value to linear light
 // Brightness of the finished picture, linear with 1 = white, for an evenly lit grey area that gives the film 2^L times the light of middle grey: the sums of
 // inhibit.comp and print.comp for a single colour, without grain.
+static double film_greyn(const FilmStock *s, const FilmSettings *o, double L);
 static double film_grey(const FilmStock *s, const FilmSettings *o, double L) {
-    const int N = s->nt, M = s->ln; double D[3], c[3] = { 0 }, t[3]; int a[3];
+    if (s->more) return film_greyn(s, o, L); const int N = s->nt, M = s->ln; double D[3], c[3] = { 0 }, t[3]; int a[3];
     for (int row = 0; row < 2; row++) { double n[3]; for (int k = 0; k < 3; k++) {
         double e = row ? log2(exp2(L) + s->fog[k]) : L; if (row) for (int j = 0; j < 3; j++) e -= s->coupler[3 * k + j] * D[j];
         double u = fmin(1, fmax(0, (e - s->range[2]) / (s->range[3] - s->range[2]))) * (N - 1); int i = (int)u; if (i > N - 2) i = N - 2; const uint16_t *q = s->curve16 + ((size_t)row * N + i) * 4 + k; n[k] = from_half(q[0]) + (from_half(q[4]) - from_half(q[0])) * (u - i); }
         memcpy(D, n, sizeof D); }
     for (int k = 0; k < 3; k++) { t[k] = fmin(1, fmax(0, (D[k] + s->per_stop[k] * o->scan - s->range[0]) / (s->range[1] - s->range[0]))) * (M - 1); a[k] = (int)t[k]; if (a[k] > M - 2) a[k] = M - 2; t[k] -= a[k]; }
     for (int q = 0; q < 16; q++) { double w = q & 8 ? o->punch : 1 - o->punch; for (int k = 0; k < 3; k++) w *= q >> k & 1 ? t[k] : 1 - t[k]; const uint16_t *p = s->look16 + ((((size_t)(q >> 3) * M + a[2] + (q >> 2 & 1)) * M + a[1] + (q >> 1 & 1)) * M + a[0] + (q & 1)) * 4; for (int k = 0; k < 3; k++) c[k] += w * from_half(p[k]); }
+    return .2290 * to_light(c[0]) + .6917 * to_light(c[1]) + .0793 * to_light(c[2]);
+}
+// The same for a film with four to six layers: the sums of printn.comp.
+static double film_greyn(const FilmStock *s, const FilmSettings *o, double L) {
+    const int N = s->nt, M = s->ln; double D[6], c[3] = { 0 }; for (int row = 0; row < 2; row++) { double n[6]; for (int k = 0; k < 6; k++) { const FilmStock *g = k < 3 ? s : s->more; double e = L; if (row) for (int j = 0; j < 6; j++) e -= s->couple[6 * k + j] * D[j]; double u = fmin(1, fmax(0, (e - s->range[2]) / (s->range[3] - s->range[2]))) * (N - 1); int i = (int)u; if (i > N - 2) i = N - 2; const uint16_t *q = g->curve16 + ((size_t)row * N + i) * 4 + k % 3; n[k] = from_half(q[0]) + (from_half(q[4]) - from_half(q[0])) * (u - i); } memcpy(D, n, sizeof D); }
+    double w[2][3] = { { 0 } }; for (int i = 0; i < s->waves; i++) { const float *q = s->spec + 16 * i; double a = 0; for (int k = 0; k < 6; k++) { const FilmStock *g = k < 3 ? s : s->more; a += q[8 + k + (k > 2)] * (D[k] + g->per_stop[k % 3] * o->scan); } a = exp(-a); for (int p = 0; p < 2; p++) for (int k = 0; k < 3; k++) w[p][k] += a * q[4 * p + k]; }
+    for (int p = 0; p < 2; p++) { double t[3], much = p ? o->punch : 1 - o->punch; int a[3]; for (int k = 0; k < 3; k++) { t[k] = fmin(1, fmax(0, (log10(fmax(w[p][k], 1e-30)) - s->to[k]) / (s->to[3 + k] - s->to[k]))) * (M - 1); a[k] = (int)t[k]; if (a[k] > M - 2) a[k] = M - 2; t[k] -= a[k]; }
+        for (int q = 0; q < 8; q++) { double v = much; for (int k = 0; k < 3; k++) v *= q >> k & 1 ? t[k] : 1 - t[k]; const uint16_t *z = s->look16 + ((((size_t)p * M + a[2] + (q >> 2 & 1)) * M + a[1] + (q >> 1 & 1)) * M + a[0] + (q & 1)) * 4; for (int k = 0; k < 3; k++) c[k] += v * from_half(z[k]); } }
     return .2290 * to_light(c[0]) + .6917 * to_light(c[1]) + .0793 * to_light(c[2]);
 }
 // How much brighter than the print an HDR picture is, for film light 2^L. A print squeezes everything above its white into the last few shades, although the
@@ -488,8 +530,8 @@ static double film_hdr(const FilmStock *s, const FilmSettings *o, float *gain) {
 // JPEG; up to there both look the same, brighter light goes on above it (film_hdr). The graphics chip delivers half precision, finer than 11 bits everywhere.
 // `put` receives the file piece by piece and returns 0 when it cannot take more.
 static int film_tiff(Film *f, const FilmStock *s, const FilmSettings *o, int (*put)(void *, const void *, size_t), void *to) {
-    film_develop(f, s, o, 0, 0); const Dng *g = f->dng; int w = f->w, h = f->h, turn = g->orient, W = turn == 6 || turn == 8 ? h : w, H = turn == 6 || turn == 8 ? w : h, size[S_COUNT][2] = { [S_FINE] = { up(w, f->tile), up(h, 16) } };
-    Buf fine = vk_buffer(&f->v, (VkDeviceSize)w * h * 8, MEM_READBACK); film_step(f, S_FINE, (Bind[]){ { &f->par }, { &f->film }, { &f->inhib }, { 0, &s->curves }, { 0, &s->look }, { &fine } }, 6, (int32_t[]){ 2 }, 1); film_go(f, S_FINE, S_FINE, size); vk_sync(&f->v, &fine, 1);
+    film_develop(f, s, o, 0, 0); const Dng *g = f->dng; int w = f->w, h = f->h, turn = g->orient, W = turn == 6 || turn == 8 ? h : w, H = turn == 6 || turn == 8 ? w : h, size[S_COUNT][2] = { [S_FINE] = { up(w, f->tile), up(h, 16) }, [S_FINEN] = { up(w, f->tile), up(h, 16) } };
+    Buf fine = vk_buffer(&f->v, (VkDeviceSize)w * h * 8, MEM_READBACK); if (s->more) film_printn(f, s, S_FINEN, &fine, (int32_t[]){ 2 }, 1); else film_step(f, S_FINE, (Bind[]){ { &f->par }, { &f->film }, { &f->inhib }, { 0, &s->curves }, { 0, &s->look }, { &fine } }, 6, (int32_t[]){ 2 }, 1); film_go(f, s->more ? S_FINEN : S_FINE, s->more ? S_FINEN : S_FINE, size); vk_sync(&f->v, &fine, 1);
     enum { ONE = 0x3c00, ROWS = 16 }; float *lin = malloc((ONE + 1) * 4), *row = malloc((size_t)W * 12 * ROWS); for (int i = 0; i <= ONE; i++) lin[i] = (float)to_light(from_half((uint16_t)i));
     float *gain = malloc((HDR_HIGH - HDR_LOW) * HDR_STEPS * 4); film_hdr(s, o, gain);
     char p[512]; snprintf(p, sizeof p, "%s/p3linear.icc", f->dir); size_t in; uint8_t *icc = read_file(p, &in); int strips = up(H, ROWS), base = 8, n = 18, data = base + 2 + 12 * n + 4, at = base + 2, cnt = 0; size_t head = data + 64 + 128 + strips * 8 + in; uint8_t *e = calloc(1, head + 64);

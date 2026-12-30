@@ -13,8 +13,11 @@ def planck(T, w=WL):
     """blackbody spectrum, 1.0 at 560 nm"""
     f = lambda x: x ** -5.0 / (np.exp(1.438777e7 / (x * T)) - 1); return f(w) / f(560.0)
 
+PAPERS = json.load(open(os.path.join(DATA, "papers.json")))
 def profile(name):
-    """a Spektrafilm profile as arrays; gaps in the published spectra are filled from the nearest value"""
+    """a Spektrafilm profile as arrays; gaps in the published spectra are filled from the nearest value. The papers in data/papers.json have curves of their own (read from the makers' data sheets,
+    see results/evidence/film_physics.txt); dyes and sensitivity are those of their sister paper"""
+    if name in PAPERS and PAPERS[name]["like"]: q = PAPERS[name]; return dict(profile(q["like"]), logE=np.array(q["logE"]), D=np.array(q["D"]))
     d = json.load(open(os.path.join(DATA, "spektrafilm", name + ".json")))["data"]; o = {}
     def fill(a):
         a = np.array([[np.nan if v is None else v for v in np.atleast_1d(r)] for r in a], float)

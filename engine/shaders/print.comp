@@ -30,7 +30,7 @@ vec3 inhibitor(vec2 p) {
 }
 vec3 row(vec3 u, float r) { float y = (r + 0.5) / 3.0; return vec3(curvesAt(vec2(u.x, y)).x, curvesAt(vec2(u.y, y)).y, curvesAt(vec2(u.z, y)).z); }
 vec3 normals(uvec3 k) {                            // three independent normal numbers (Box-Muller)
-    vec4 u = (vec4(pcg4d(uvec4(k, 77u)) >> 8u) + 0.5) / 16777216.0; vec2 r = sqrt(-2.0 * log(u.xz)), t = 6.28318530718 * u.yw; vec3 z = vec3(r.x * cos(t.x), r.x * sin(t.x), r.y * cos(t.y)); return look.w > 0.5 ? z.xxx : z;      // black-and-white film has one layer, so one number
+    vec4 u = (vec4(pcg4d(uvec4(k, 77u)) >> 8u) + 0.5) / 16777216.0; vec2 r = sqrt(-2.0 * log(u.xz)), t = 6.28318530718 * u.yw; vec3 z = vec3(r.x * cos(t.x), r.x * sin(t.x), r.y * cos(t.y)); return (int(look.w) & 1) == 1 ? z.xxx : z;      // black-and-white film has one layer, so one number
 }
 vec3 place(ivec2 p) {                              // where this pixel sits on the film's curves, after neighbouring dye has held development back
     vec3 d = inhibitor(vec2(p)), e = log2(vec3(film[p.y * size.x + p.x].xyz) + vec3(overlap[0].w, overlap[1].w, overlap[2].w)) - vec3(dot(coupler[0].xyz, d), dot(coupler[1].xyz, d), dot(coupler[2].xyz, d));
@@ -49,6 +49,7 @@ void main() {
     if (grain.y > 0.0) {
         vec3 side = speck[o - 1] + speck[o + 1] + speck[o - SX] + speck[o + SX], corner = speck[o - SX - 1] + speck[o - SX + 1] + speck[o + SX - 1] + speck[o + SX + 1];
         vec3 fine = cloud[0].xyz * speck[o] + cloud[1].xyz * side + cloud[2].xyz * corner, soft = (speck[o] + curve.w * side + curve.w * curve.w * corner) / ((1.0 + 2.0 * curve.w) * (1.0 + 2.0 * curve.w));
+        if (look.w > 1.5) d += fine; else                                            // films made from recipes: every layer has its own clouds and nothing else
         d += dot(BRIGHT, fine) + cloud[1].w * (soft - dot(BRIGHT, soft));          // brightness grain as fine as the dye clouds, colour grain softer: otherwise strong grain turns into coloured confetti
     }
     if (TEST == 1) { px[idx * 4] = floatBitsToUint(d.x); px[idx * 4 + 1] = floatBitsToUint(d.y); px[idx * 4 + 2] = floatBitsToUint(d.z); return; }

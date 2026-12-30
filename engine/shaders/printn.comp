@@ -1,0 +1,64 @@
+#version 460
+// Step 9 for films with four to six layers. As in print.comp crystals develop and dye clouds form, here in two groups of three layers that hold each other back. A table over so many densities
+// would be far too large, so the light of the enlarger is followed through all dyes, wavelength by wavelength, and only the paper is a table.
+#extension GL_GOOGLE_include_directive : enable
+#include "common.glsl"
+#include "params.glsl"
+#ifndef GX
+#define GX 32
+#endif
+#ifndef GY
+#define GY 16
+#endif
+layout(constant_id = 0) const int TEST = 0;        // 2 = the finished colours without rounding, and how much light the film got, for HDR files
+layout(local_size_x = GX, local_size_y = GY) in;
+layout(set = 0, binding = 1, std430) readonly buffer InA { f16vec4 filmA[]; };
+layout(set = 0, binding = 2, std430) readonly buffer IhA { f16vec4 inhibA[]; };
+TABLE2(curves, 3)
+TABLE3(lookup, 4)
+layout(set = 0, binding = 5, std430) writeonly buffer Out { uint px[]; };
+layout(set = 0, binding = 5, std430) writeonly buffer Fine { f16vec4 fine_[]; };
+layout(set = 0, binding = 6, std430) readonly buffer InB { f16vec4 filmB[]; };
+layout(set = 0, binding = 7, std430) readonly buffer IhB { f16vec4 inhibB[]; };
+TABLE2(curvesB, 8)
+layout(set = 0, binding = 9, std430) readonly buffer Mix {      // struct MixHead in host/film.h
+    ivec4 waves;           // number of wavelengths
+    vec4 from, over;       // exposure of the paper at the start of the table, and 1 / its range, per paper layer
+    vec4 couple[12];       // for each of six layers: how much the dye of layers 1 to 3 and of layers 4 to 6 holds it back
+    vec4 grainB, cloudB[3], shiftB;      // as in Params, for the second group
+    vec4 light[];          // per wavelength: light times sensitivity of the soft and of the hard paper, dyes of layers 1 to 3 and 4 to 6
+};
+const int A = 1, SX = GX + 2 * A, SY = GY + 2 * A;
+const vec3 BRIGHT = vec3(0.35, 0.53, 0.12);
+shared vec3 speckA[SX * SY], speckB[SX * SY];
+
+struct Six { vec3 a, b; };
+Six inhibitor(vec2 p) {
+    ivec2 n = (size.xy + INHIB_CELL - 1) / INHIB_CELL; vec2 q = (p + 0.5) / float(INHIB_CELL) - 0.5, f = fract(q); ivec2 a = ivec2(floor(q)), b = clamp(a + 1, ivec2(0), n - 1); a = clamp(a, ivec2(0), n - 1); int k = a.y * n.x + a.x, l = a.y * n.x + b.x, m = b.y * n.x + a.x, o = b.y * n.x + b.x;
+    return Six(mix(mix(vec3(inhibA[k].xyz), vec3(inhibA[l].xyz), f.x), mix(vec3(inhibA[m].xyz), vec3(inhibA[o].xyz), f.x), f.y), mix(mix(vec3(inhibB[k].xyz), vec3(inhibB[l].xyz), f.x), mix(vec3(inhibB[m].xyz), vec3(inhibB[o].xyz), f.x), f.y));
+}
+vec3 rowA(vec3 u, float r) { float y = (r + 0.5) / 3.0; return vec3(curvesAt(vec2(u.x, y)).x, curvesAt(vec2(u.y, y)).y, curvesAt(vec2(u.z, y)).z); }
+vec3 rowB(vec3 u, float r) { float y = (r + 0.5) / 3.0; return vec3(curvesBAt(vec2(u.x, y)).x, curvesBAt(vec2(u.y, y)).y, curvesBAt(vec2(u.z, y)).z); }
+vec3 normals(uvec3 k, uint more) { vec4 u = (vec4(pcg4d(uvec4(k, more)) >> 8u) + 0.5) / 16777216.0; vec2 r = sqrt(-2.0 * log(u.xz)), t = 6.28318530718 * u.yw; return vec3(r.x * cos(t.x), r.x * sin(t.x), r.y * cos(t.y)); }
+vec3 onCurve(vec3 e) { return clamp((e - curve.x) * curve.y, 0.0, 1.0) * (1.0 - 1.0 / curve.z) + 0.5 / curve.z; }
+Six place(ivec2 p) {                              // where this pixel sits on the curves of all layers
+    Six d = inhibitor(vec2(p)); vec3 a, b; for (int i = 0; i < 3; ++i) { a[i] = dot(couple[2 * i].xyz, d.a) + dot(couple[2 * i + 1].xyz, d.b); b[i] = dot(couple[2 * i + 6].xyz, d.a) + dot(couple[2 * i + 7].xyz, d.b); }
+    int k = p.y * size.x + p.x; return Six(onCurve(log2(vec3(filmA[k].xyz)) - a), onCurve(log2(vec3(filmB[k].xyz)) - b));
+}
+vec3 clump(vec3 sd, vec3 z, vec3 dye) { return sd * (z + 0.225 * min(sd / max(dye, vec3(1e-3)), vec3(1)) * (z * z - 1.0)); }
+#define CLOUDS(S, C) (C[0].xyz * S[o] + C[1].xyz * (S[o - 1] + S[o + 1] + S[o - SX] + S[o + SX]) + C[2].xyz * (S[o - SX - 1] + S[o - SX + 1] + S[o + SX - 1] + S[o + SX + 1]))
+void main() {
+    ivec2 base = ivec2(gl_WorkGroupID.xy) * ivec2(GX, GY);
+    if (grain.y > 0.0) for (int i = int(gl_LocalInvocationIndex); i < SX * SY; i += GX * GY) {
+        ivec2 p = clamp(base + ivec2(i % SX, i / SX) - A, ivec2(0), size.xy - 1); Six u = place(p);
+        speckA[i] = clump(grain.xyz * rowA(u.a, 2.0), normals(uvec3(p, size.w), 77u), rowA(u.a, 1.0)); speckB[i] = clump(grainB.xyz * rowB(u.b, 2.0), normals(uvec3(p, size.w), 78u), rowB(u.b, 1.0));
+    }
+    barrier();
+    ivec2 l = ivec2(gl_LocalInvocationID.xy), p = base + l; if (any(greaterThanEqual(p, size.xy))) return;
+    int o = (l.y + A) * SX + l.x + A, idx = p.y * size.x + p.x; Six u = place(p); vec3 a = rowA(u.a, 1.0) + scanShift.xyz, b = rowB(u.b, 1.0) + shiftB.xyz;
+    if (grain.y > 0.0) { a += CLOUDS(speckA, cloud); b += CLOUDS(speckB, cloudB); }
+    vec3 soft = vec3(0), hard = vec3(0); for (int i = 0; i < waves.x; ++i) { float t = exp(-dot(light[4 * i + 2].xyz, a) - dot(light[4 * i + 3].xyz, b)); soft += t * light[4 * i].xyz; hard += t * light[4 * i + 1].xyz; }
+    const float LOG10 = 0.30102999566; vec3 s = clamp((LOG10 * log2(max(soft, vec3(1e-30))) - from.xyz) * over.xyz, 0.0, 1.0) * (1.0 - 1.0 / look.z) + 0.5 / look.z, t = clamp((LOG10 * log2(max(hard, vec3(1e-30))) - from.xyz) * over.xyz, 0.0, 1.0) * (1.0 - 1.0 / look.z) + 0.5 / look.z;
+    vec3 h = vec3(1.0, 1.0, 0.5), c = mix(lookupAt(s * h).xyz, lookupAt(t * h + vec3(0, 0, 0.5)).xyz, grain.w); if (TEST == 2) { fine_[idx] = f16vec4(c, log2(dot(BRIGHT, vec3(filmA[idx].xyz)))); return; } float r = (float(pcg4d(uvec4(p, size.w, 5u)).x >> 8u) + 0.5) / 16777216.0 - 0.5;
+    uvec3 q = uvec3(clamp(c * 255.0 + 0.5 + r, 0.0, 255.0)); px[idx] = q.x | q.y << 8 | q.z << 16 | 0xff000000u;
+}

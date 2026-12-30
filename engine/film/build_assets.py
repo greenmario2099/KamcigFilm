@@ -74,10 +74,11 @@ def icc_display_p3(linear=False):
 
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True); open(f"{OUT}/p3.icc", "wb").write(icc_display_p3()); open(f"{OUT}/p3linear.icc", "wb").write(icc_display_p3(True)); pick = sys.argv[1:]
-    if not pick or "twilight640" in pick: print("Twilight 640T", write_twilight("twilight640", "Twilight 640T", 3200, tw.film()) // 1024, "KB")
-    if not pick or "redscale" in pick: print("Redscale", write_twilight("redscale", "Redscale", 5500, tw.redscale()) // 1024, "KB")
+    # Since version 0.8 only the films set aside and "No film" are made here, so that photos taken with them keep their look. All others come from recipes: library.py, then host/makefilm.c
+    if "twilight640" in pick: print("Twilight 640T", write_twilight("twilight640", "Twilight 640T", 3200, tw.film()) // 1024, "KB")
+    if "redscale" in pick: print("Redscale", write_twilight("redscale", "Redscale", 5500, tw.redscale()) // 1024, "KB")
     if not pick or "plain" in pick: print("No film", write_plain("plain", "No film") // 1024, "KB")
     for k in STOCKS:
-        if not pick or k[0] in pick: print(k[1], write(*k) // 1024, "KB")
+        if k[0] in pick or (not pick and k[0] in ("portra160", "portra400", "portra800", "gold200", "ektar100")): print(k[1], write(*k) // 1024, "KB")
     from PIL import ImageCms; import io
     for lin in (False, True): q = ImageCms.ImageCmsProfile(io.BytesIO(icc_display_p3(lin))); print("colour profile accepted:", ImageCms.getProfileDescription(q).strip(), len(icc_display_p3(lin)), "bytes")

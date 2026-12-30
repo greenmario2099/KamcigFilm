@@ -7,8 +7,13 @@ ROOT = os.path.join(sp.HERE, "..", "..")
 def load(name):
     m = json.load(open(f"{ROOT}/testdata/{name}/meta.json")); r = np.fromfile(f"{ROOT}/testdata/{name}/raw.u16", np.uint16).reshape(m["h"], m["w"]); return r, m
 
-def camera_to_xyz(m):
-    """DNG specification, chapter 6: white balance point, light temperature and matrix to XYZ (D50)"""
+def kelvin_xyz(T):
+    """white point of light with colour temperature T: blackbody below 4000 K, daylight above, as in host/film.h"""
+    if T < 4000: x = -.2661239e9 / T ** 3 - .2343589e6 / T ** 2 + .8776956e3 / T + .179910; y = -1.1063814 * x ** 3 - 1.34811020 * x * x + 2.18555832 * x - .20219683 if T < 2222 else -.9549476 * x ** 3 - 1.37418593 * x * x + 2.09137015 * x - .16748867
+    else: x = -4.6070e9 / T ** 3 + 2.9678e6 / T ** 2 + .09911e3 / T + .244063 if T <= 7000 else -2.0064e9 / T ** 3 + 1.9018e6 / T ** 2 + .24748e3 / T + .237040; y = -3 * x * x + 2.87 * x - .275
+    return np.array([x / y, 1, (1 - x - y) / y])
+def camera_to_xyz(m, mood=0., film=None):
+    """DNG specification, chapter 6: white balance point, light temperature and matrix to XYZ (D50). mood: share of the light's own colour that a film balanced for `film` kelvin gets to see"""
     I = lambda k: np.array(m[k], float).reshape(3, 3); T = {21: 6504, 17: 2856, 23: 5003, 20: 5503, 1: 5500, 2: 4200, 3: 2856, 24: 3200}; t1, t2 = T.get(m["ill"][0], 6504), T.get(m["ill"][1], 2856)
     AB = np.diag(m["ab"]); n = np.array(m["neutral"]); xy = np.array([.3457, .3585]); XA = {21: [.9505, 1, 1.0888], 17: [1.0985, 1, .3558]}
     # Some phones write faulty calibration tags. Keep them only if the photo's own white point fits them at least as well as it fits none.
@@ -19,12 +24,13 @@ def camera_to_xyz(m):
     def cct(xy): k = (xy[0] - .3320) / (.1858 - xy[1]); return 449 * k ** 3 + 3525 * k ** 2 + 6823.3 * k + 5520.33
     for _ in range(30):
         t = np.clip(cct(xy), 1800, 15000); X = np.linalg.solve(AB @ mix(t, I("cc1"), I("cc2")) @ mix(t, I("cm1"), I("cm2")), n); xy = X[:2] / X.sum()
-    CC = AB @ mix(t, I("cc1"), I("cc2")); D50 = np.array([.9642, 1, .8251])
+    CC = AB @ mix(t, I("cc1"), I("cc2")); D50 = np.array([.9642, 1, .8251]); n0 = n
+    if mood and film: C = CC @ mix(t, I("cm1"), I("cm2")); K = 1 / (1 / t + mood * (1 / film - 1 / t)); n = n * (C @ kelvin_xyz(K)) / (C @ kelvin_xyz(t)); n = np.maximum(n / n.max(), .02); X = np.linalg.solve(C, n)
     if m["has_fm"]: ref = np.linalg.solve(CC, n); M = mix(t, I("fm1"), I("fm2")) @ np.diag(1 / ref) @ np.linalg.inv(CC)
     else:
         BR = np.array([[.8951, .2664, -.1614], [-.7502, 1.7135, .0367], [.0389, -.0685, 1.0296]]); w = X / X[1]
         M = np.linalg.inv(BR) @ np.diag((BR @ D50) / (BR @ w)) @ BR @ np.linalg.inv(CC @ mix(t, I("cm1"), I("cm2")))
-    M = M @ np.diag(n); return M / (M @ np.ones(3))[1], t                        # for white-balanced camera values; white gives Y = 1
+    M = M @ np.diag(n0); return M / (M @ (n / n0))[1], t                        # for white-balanced camera values; white gives Y = 1
 
 def linear(r, m):
     """black level, lens shading and white balance; 1.0 = green at sensor clipping"""

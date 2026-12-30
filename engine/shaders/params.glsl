@@ -12,7 +12,7 @@ layout(set = 0, binding = 0, std140) uniform Params {
     vec4 coupler[3];       // rows: receiving layer; how much each layer's dye holds it back (log2 exposure per density)
     vec4 glow;             // halation strength per layer, w = how much brighter burnt-out lamps are than recorded
     vec4 curve;            // log2 exposure at the start of the curve table, 1 / range, table width, how much of a colour speck reaches the pixel beside it
-    vec4 look;             // density at the start of the look table, 1 / range, table size, 1 = black-and-white film
+    vec4 look;             // density at the start of the look table, 1 / range, table size, 1 = black-and-white film, + 2 = a film made from a recipe (host/maker.h)
     vec4 cloud[3];         // how one crystal's dye cloud covers its own pixel, a side pixel and a corner pixel, per layer; cloud[0].w = noise filter strength, cloud[1].w = colour share of the grain, cloud[2].w = how much less a wide bright sky glows
     vec4 across[10];       // emulsion scatter as two pairs of one-dimensional blurs: weights by distance 0..4, pair 0 then pair 1
     vec4 down[10];

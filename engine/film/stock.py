@@ -32,6 +32,13 @@ def halation_psf(r_um, base_um=130.0):
     comes back too, which fills the centre; without the plate a small lamp would get a dark gap inside its halo."""
     c = 1 / np.sqrt(1 + (r_um / (2 * base_um)) ** 2); F = fresnel_unpolarised(c); return (F + (1 - F) ** 2 * PLATE) * c ** 4 / (4 * np.pi * base_um ** 2)
 
+AGAIN, EMULSION = .65, 25.      # Light that came back is reflected again and again: of a share a, .65 a^2 comes back a second time, then .65^2 a^3 and so on. Every turn spreads it further. The way through the
+                                # film is its base plus 25 um of emulsion (sum of all layers in Kodak's EP 0969318). Measured at bright edges in AaronFilm's pictures: 6 % off from 30 to 900 um
+def glow_total(a): return a + AGAIN * a ** 2 + AGAIN ** 2 * a ** 3 + AGAIN ** 3 * a ** 4
+def halo(r_um, base_um, share):
+    """the whole halo of a layer that gets `share` of its light from the first reflection"""
+    b = base_um + EMULSION; q = np.arange(1., 3000., 2.); h = halation_psf(q, b) * 2 * np.pi * q * 2; v = (h * q ** 2).sum() / h.sum(); return halation_psf(r_um, b) / h.sum() + sum((AGAIN * share) ** (k - 1) * np.exp(-r_um ** 2 / (k * v)) / (k * np.pi * v) for k in (2, 3, 4))
+
 def curves(p):
     """characteristic curves as developed fraction of each crystal class, before and after coupler action"""
     x = np.linspace(LE0, LE1, 4096); frac = ndtr((x[:, None, None] - p["centers"]) / p["sigmas"])     # exposure x layer x class
