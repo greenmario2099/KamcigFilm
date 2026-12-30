@@ -34,6 +34,7 @@ object Native {
     @JvmStatic external fun nightFinish(p: Long, scale: Int, base: Int, report: FloatArray): ByteBuffer?
     @JvmStatic external fun nightFree(p: Long)
     @JvmStatic external fun finer(path: String, factor: Int, base: Int, s: Float, o: Float): Boolean
+    @JvmStatic external fun makeFilm(library: String, recipe: FloatArray, name: String, out: String): Boolean
     @JvmStatic external fun check(h: Long): Int
     @JvmStatic external fun about(h: Long): String
     @JvmStatic external fun release(h: Long)

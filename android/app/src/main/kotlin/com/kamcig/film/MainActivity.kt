@@ -34,6 +34,7 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
 import com.kamcig.film.ui.CameraScreen
 import com.kamcig.film.ui.Editor
+import com.kamcig.film.ui.FilmMaker
 import com.kamcig.film.ui.Ink
 import com.kamcig.film.ui.Microscope
 import com.kamcig.film.ui.Notice
@@ -64,7 +65,8 @@ class MainActivity : ComponentActivity() {
             val touch = LocalHapticFeedback.current; val still = remember { object : HapticFeedback { override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {} } }
             CompositionLocalProvider(LocalHapticFeedback provides if (app.settings.haptics) touch else still) { Box(Modifier.fillMaxSize().background(Ink.paper)) {
                 when {
-                    place.startsWith("edit/") -> Editor(app, place.removePrefix("edit/"), { place = "photos" }, { id, original -> share(listOf(id), original) }, { notice = it }, { place = "micro/$it" })
+                    place.startsWith("edit/") -> Editor(app, place.removePrefix("edit/"), { place = "photos" }, { id, original -> share(listOf(id), original) }, { notice = it }, { place = "micro/$it" }) { place = "make/${place.removePrefix("edit/")}" }
+                    place.startsWith("make/") -> place.removePrefix("make/").let { id -> FilmMaker(app, id, { place = "edit/$id" }) { notice = it } }
                     place.startsWith("micro/") -> place.removePrefix("micro/").let { id -> Microscope(app, id) { place = "edit/$id" } }
                     place == "settings" -> { BackHandler { place = "photos" }; SettingsScreen(app, { if (it) askPlace.launch(Manifest.permission.ACCESS_FINE_LOCATION) else app.settings.location = false }) { place = "photos" } }
                     place == "camera" -> CameraScreen(app, this@MainActivity, camera, { askCamera.launch(Manifest.permission.CAMERA) }, { place = "photos" }, { place = "edit/$it" }, { notice = it })

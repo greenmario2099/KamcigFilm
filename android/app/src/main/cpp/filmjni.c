@@ -16,6 +16,12 @@ static FilmSettings look_of(JNIEnv *e, jfloatArray a) {                     // s
         .filter = (int)v[13], .turn = v[14], .body = v[15], .amount = v[16], .move = { v[17], v[18] }, .where = (int)v[19] };
 }
 FN(jlong, open)(JNIEnv *e, jclass c, jstring dir) { TEXT(d, dir, 380) TRY(0) Studio *s = studio_open(d); DONE; return (jlong)(intptr_t)s; }
+// Makes a film file from a recipe (Recipe.kt) and the engine's library of measured data. Needs no engine; about 50 ms.
+FN(jboolean, makeFilm)(JNIEnv *e, jclass c, jstring library, jfloatArray recipe, jstring name, jstring out) {
+    TEXT(l, library, 500) TEXT(n, name, 40) TEXT(o, out, 500) float r[R_SIZE]; if ((*e)->GetArrayLength(e, recipe) != R_SIZE) return 0; (*e)->GetFloatArrayRegion(e, recipe, 0, R_SIZE, r); size_t k = 0, size = 0;
+    TRY(0) uint8_t *d = read_file(l, &k); DONE; Library *lib = library_of(d, k); if (!lib) return 0; uint8_t *b = maker_film(lib, r, n, &size); free(lib->file); free(lib); if (!b) return 0;
+    char part[510]; snprintf(part, sizeof part, "%s.part", o); FILE *f = fopen(part, "wb"); int ok = f && fwrite(b, 1, size, f) == size; if (f && fclose(f)) ok = 0; free(b); if (ok && rename(part, o)) ok = 0; if (!ok) remove(part); return (jboolean)ok;
+}
 // Does this phone's graphics driver calculate correctly? 1: yes. 2: with small blocks, which the engine uses from now on. 0: no.
 // What this phone's graphics chip is and how the engine uses it, for the phone report.
 FN(jstring, about)(JNIEnv *e, jclass c, jlong h) { char t[1500]; studio_about((const Studio *)(intptr_t)h, t, sizeof t); for (char *p = t; *p; p++) if (*p & 128) *p = '?'; return (*e)->NewStringUTF(e, t); }

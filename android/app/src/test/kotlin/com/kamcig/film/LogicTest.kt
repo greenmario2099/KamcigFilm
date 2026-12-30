@@ -7,6 +7,7 @@ import com.kamcig.film.camera.View
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -20,10 +21,36 @@ class LogicTest {
 
     /** Every film in the picker exists, and the app's idea of its settings equals what is inside the film file. */
     @Test fun filmsMatchTheirFiles() {
-        assertEquals(Films.all.map { it.id }.toSet(), stocks.listFiles()!!.map { it.nameWithoutExtension }.toSet())
-        for (f in Films.all) { val b = ByteBuffer.wrap(File(stocks, "${f.id}.film").readBytes()).order(ByteOrder.LITTLE_ENDIAN); assertEquals(6, b.getInt(4)); assertEquals(f.id, f.light, b.getInt(24)); assertEquals(f.name, String(b.array(), 28, 40).trimEnd('\u0000'))
-            val at = 68 + 4 * (9 + 9 + 3 + 3 + 3 + 4 + 9 + 3 + 4); val v = { i: Int -> b.getFloat(at + 4 * i) }; val l = f.look
+        assertEquals(Films.stored.map { it.id }.toSet(), stocks.listFiles()!!.map { it.nameWithoutExtension }.toSet())
+        for (f in Films.stored) { val b = ByteBuffer.wrap(File(stocks, "${f.id}.film").readBytes()).order(ByteOrder.LITTLE_ENDIAN); val made = Films.rebuilt(f.id); assertEquals(f.id, if (made) 7 else 6, b.getInt(4)); assertEquals(f.id, f.light, b.getInt(24)); assertEquals(f.name, String(b.array(), if (made) 32 else 28, 40).trimEnd('\u0000'))
+            val at = if (made) 72 else 68 + 4 * (9 + 9 + 3 + 3 + 3 + 4 + 9 + 3 + 4); val v = { i: Int -> b.getFloat(at + 4 * i) }; val l = f.look
             assertEquals(f.id, listOf(l.kelvin, l.mood, l.grain, l.punch, if (l.auto) 1f else 0f, if (l.rebuild) 1f else 0f), (3..8).map(v)); assertEquals(f.id, l.film) }
+    }
+    private val library = File(stocks, "../library.bin")
+    private fun cabinet(): File { val dir = kotlin.io.path.createTempDirectory("films").toFile(); Cabinet.open(dir, library.readBytes()) { "" }; return dir }
+    /** Every rebuilt film has a recipe that brings the same settings along as the app's list. */
+    @Test fun builtInFilmsHaveRecipes() { cabinet(); for (f in Films.stored) { val r = Cabinet.recipe(f.id); assertEquals(f.id, Films.rebuilt(f.id), r != null); if (r != null) { assertEquals(f.look, Cabinet.look(f.id, r)); assertEquals(f.light, r[At.LIGHT].toInt()) } }; assertEquals(4, Cabinet.recipe("fuji400h")!!.layers); assertEquals(1, Cabinet.recipe("mono400")!!.layers) }
+    @Test fun layersComeAndGo() {
+        cabinet(); val r = Cabinet.recipe("night500")!!; val more = r.plus(1); assertEquals(4, more.layers); assertEquals("both halves together form as much dye as before", r.of(1, At.DYE_AMOUNT), more.of(1, At.DYE_AMOUNT) + more.of(3, At.DYE_AMOUNT), 1e-6f)
+        for (j in 0..2) if (j != 1) { assertEquals(r.holds(1, j), more.holds(1, j) + more.holds(3, j), 1e-6f); assertEquals(r.holds(j, 1), more.holds(j, 3), 0f) }
+        assertEquals("taking a layer out moves the others up", r.of(2, At.SENS), r.minus(1).of(1, At.SENS), 0f); assertEquals(r.holds(2, 0), r.minus(1).holds(1, 0), 0f); assertEquals(2, r.minus(1).layers); var q = r; repeat(9) { q = q.plus(0) }; assertEquals(At.MOST, q.layers); repeat(9) { q = q.minus(0) }; assertEquals(1, q.layers)
+    }
+    @Test fun recipesAreStoredByName() { cabinet(); val p = Cabinet.parts; val r = Cabinet.recipe("fuji400h")!!.with(2, At.CRYSTAL, 1.5f); val j = JSONObject(r.json(p).toString()); assertEquals(r, Recipe.of(j, p)); val other = Parts(p.sens.reversed(), p.dye, p.base, p.curve, p.grain, p.paper.reversed(), p.films); val moved = Recipe.of(j, other)!!
+        assertEquals("a later library may number its parts differently", p.sens[r.of(0, At.SENS).toInt()], other.sens[moved.of(0, At.SENS).toInt()]); assertNull("a part that does not exist any more", Recipe.of(j, Parts(emptyList(), p.dye, p.base, p.curve, p.grain, p.paper, p.films))) }
+    /** Photos keep the state of a film they were developed with, whatever happens to the film afterwards. */
+    @Test fun changedFilmsLeaveOldPhotosAlone() {
+        val dir = cabinet(); val r = Cabinet.recipe("day250")!!; val a = Cabinet.save("Mine", r.with(0, At.SPEED, 1f)); assertEquals(listOf(a), Films.own); assertEquals("plain", Films.all.last().id); val photo = Photo("x", "x", 1, a.look)
+        val b = Cabinet.save("Mine", r.with(0, At.SPEED, 2f), a.id); assertEquals("the new state takes the place of the old one", listOf(b.id), Films.own.map { it.id }); assertTrue(a.id != b.id); assertEquals(1f, Cabinet.recipe(a.id)!!.of(0, At.SPEED), 0f); assertEquals("Mine", Films[a.id].name)
+        Cabinet.tidy(setOf(photo.look.film)); Cabinet.open(dir, library.readBytes()) { "" }; assertEquals("after a restart", listOf(b.id), Films.own.map { it.id }); assertEquals(a.name to a.look, Films[a.id].let { it.name to it.look }); assertEquals(photo, Photo.of("x", photo.json())); assertEquals(a.id, Look.of(JSONObject(a.look.json().toString())).film)
+        Cabinet.remove(b.id); assertTrue(Films.own.isEmpty()); Cabinet.tidy(setOf(a.id)); assertNull("nobody needs it any more", Cabinet.recipe(b.id)); assertNotNull(Cabinet.recipe(a.id)); assertTrue(File(dir, "${a.id}.json").exists()); assertFalse(File(dir, "${b.id}.json").exists())
+        val d = Cabinet.draft(r.with(0, At.SPEED, 3f)); assertNotNull(Cabinet.recipe(d)); Cabinet.tidy(emptySet()); assertTrue(dir.listFiles()!!.none { it.name.startsWith("own-") })
+    }
+    /** Version 0.8 rebuilt ten films. Photos move to their new settings where you had not chosen others; pictures made before are never replaced. */
+    @Test fun looksOfOlderVersionsMoveOn() {
+        fun old(l: Look) = JSONObject(l.json().toString()).apply { remove("made") }
+        val n = Look("night500", exposure = 1f); val m = Look.of(old(n)); assertEquals(Films["night500"].look.copy(exposure = 1f), m); assertEquals("your own choice stays", 1.7f, Look.of(old(n.copy(grain = 1.7f))).grain, 0f)
+        assertEquals("films set aside stay as they are", Look("gold200"), Look.of(old(Look("gold200")))); val t = Look.of(old(Look("twilight640", grain = 1f, punch = 0f, auto = false, rebuild = false))); assertEquals(Films["twilight640"].look, t)
+        val p = Photo.of("a", JSONObject().put("name", "a").put("taken", 1).put("stage", "SAVED").put("look", old(n)).put("prints", org.json.JSONArray().put(JSONObject().put("uri", "content://1").put("look", old(n)))).toString()); assertEquals("night500@7", p.prints.single().look.film); assertTrue(p.edited); assertNull(p.replaced()); assertEquals("Night 500T", Films[p.prints.single().look.film].name); assertEquals(p, Photo.of("a", p.json()))
     }
     @Test fun looksSurviveStorage() { val l = Look("gold200", .3f, -.5f, 4300f, .4f, 1.7f, .2f, 2f, .5f, false, true, Format.SQUARE, 2, Filter.SCREEN, 35f, 1.4f, .8f, -.2f, .1f, Where.WATER, 7); assertEquals(l, Look.of(JSONObject(l.json().toString()))); assertEquals(Films.all.first().look, Look.of(JSONObject("{\"film\":\"gone\",\"grain\":\"x\"}")).copy(film = "twilight640")) }
     @Test fun photosSurviveStorage() { val p = Photo("a", "x.dng", 5, Films["mono400"].look, Stage.FAILED, listOf(Print("content://1", Films["day50"].look)), "no space", "ISO 50", 3, 1.25f); assertEquals(p, Photo.of("a", p.json())); assertTrue(p.edited); val q = Photo("b", "y", 1, Films["day50"].look); assertEquals(q, Photo.of("b", q.json())); assertTrue(!q.edited) }
@@ -45,7 +72,7 @@ class LogicTest {
         } finally { photo.delete(); mask.delete() } }
     /** Phones with an older graphics driver need every shader in an older form, and three of them with small blocks. The self-check needs its answers. */
     @Test fun everyShaderExistsForEveryDriver() { val a = File("../../engine/assets"); val new = File(a, "spv").list()!!.toSet(); assertEquals(new, File(a, "spv11").list()!!.toSet()); assertTrue(new.containsAll(listOf("green16.spv", "redblue16.spv", "print16.spv", "repair.spv".takeIf { it in new } ?: "raw.spv", "filter.spv")))
-        for (d in listOf("spv" to 0x00010500, "spv11" to 0x00010300)) for (f in File(a, d.first).listFiles()!!) { val b = ByteBuffer.wrap(f.readBytes()).order(ByteOrder.LITTLE_ENDIAN); assertEquals(f.name, 0x07230203, b.getInt(0)); assertEquals(f.path, d.second, b.getInt(4)) }; assertEquals(3L * 24 * 18 * 3, File(a, "check.bin").length()) }
+        for (d in listOf("spv" to 0x00010500, "spv11" to 0x00010300)) for (f in File(a, d.first).listFiles()!!) { val b = ByteBuffer.wrap(f.readBytes()).order(ByteOrder.LITTLE_ENDIAN); assertEquals(f.name, 0x07230203, b.getInt(0)); assertEquals(f.path, d.second, b.getInt(4)) }; assertEquals(4L * 24 * 18 * 3, File(a, "check.bin").length()) }
     /** Up to 0.6.1 saving a photo with a second film replaced the picture made with the first. */
     @Test fun everyLookGetsItsOwnPicture() {
         val a = Films["portra400"].look; val b = Films["mono400"].look; var p = Photo("20261230_175712", "Film", 1L, a); assertNull("nothing to replace at first", p.replaced()); assertFalse(p.edited); assertNull(p.saved)

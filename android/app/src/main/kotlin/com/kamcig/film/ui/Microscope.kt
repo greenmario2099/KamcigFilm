@@ -98,7 +98,7 @@ private fun length(um: Float) = if (um < 1) "%.1f µm".format(um) else if (um < 
     val lying = turn % 180 != 0 && sight.side == Side.TOP; val count = remember(bench, sight, probe, room, turn, single) { if (single && probe != null) { if (lying) bench.set(sight.copy(wide = sight.wide * room.height / room.width), probe, room.height.toFloat(), room.width.toFloat()) else bench.set(sight, probe, room.width.toFloat(), room.height.toFloat()) }; bench.total to bench.developed }
 
     Column(Modifier.fillMaxSize().background(Ink.paper).statusBarsPadding().navigationBarsPadding()) {
-        Bar { IconKey(Icons.AutoMirrored.Filled.ArrowBack, "Back", onClick = onBack); Column(Modifier.weight(1f).padding(horizontal = 4.dp)) { Text("Microscope", Type.head); Text("${film.name}, crystals about ${"%.1f".format(e.size)} µm wide", Type.small, lines = 1) } }
+        Bar { IconKey(Icons.AutoMirrored.Filled.ArrowBack, "Back", onClick = onBack); Column(Modifier.weight(1f).padding(horizontal = 4.dp)) { Text("Microscope", Type.head); Text("${film.name}, crystals up to about ${"%.1f".format(e.size)} µm wide", Type.small, lines = 1) } }
         Box(Modifier.weight(1f).fillMaxWidth().background(Color.Black).onSizeChanged { room = it }) {
             Stage(bench, count, sight, probe != null, picture, turn, single, Modifier.fillMaxSize().pointerInput(id, turn, pixel) {
                 detectTransformGestures { _, pan, zoom, _ -> val s = sight; val scale = size.width / s.wide

@@ -25,6 +25,7 @@ import com.kamcig.film.camera.Controls
 import com.kamcig.film.camera.Report
 import com.kamcig.film.ui.CameraScreen
 import com.kamcig.film.ui.Editor
+import com.kamcig.film.ui.FilmMaker
 import com.kamcig.film.ui.Ink
 import com.kamcig.film.ui.Microscope
 import com.kamcig.film.ui.Photos
@@ -50,7 +51,7 @@ class ScreensTest {
 
     /** Stands in for the C engine: finished pictures from the comparison page. */
     private inner class Painted(name: String) : Engine(app, name) {
-        fun of(file: File, film: String): Bitmap { val pot = file.name.startsWith("pot"); val n = if (pot) "galaxys10" else "pixel4a"; val f = File(pictures, if (film == "plain") "${n}_plain.jpg" else "s_${n}_$film.jpg"); return BitmapFactory.decodeFile(f.path) }
+        fun of(file: File, name: String): Bitmap { val film = if (name.startsWith("own-")) "day250" else name; val pot = file.name.startsWith("pot"); val n = if (pot) "galaxys10" else "pixel4a"; val f = File(pictures, if (film == "plain") "${n}_plain.jpg" else "s_${n}_$film.jpg"); return BitmapFactory.decodeFile(f.path) }
         private fun info(b: Bitmap) = Info(b.width * 3, b.height * 3, 1, 5248f, 55, 1 / 120f, 1.7f, 4.4f, 1.1f, .9f, "Google Pixel 4a", "2020:11:01 12:00:00")
         override suspend fun picture(file: File, bin: Int, look: Look, reuse: Bitmap?, meter: Float?) = of(file, look.film).let { Picture(it, info(it)) }
         override suspend fun info(file: File, look: Look) = info(of(file, look.film))
@@ -81,6 +82,11 @@ class ScreensTest {
     @Test @Config(qualifiers = "w384dp-h823dp-xhdpi") fun editorS23() = shot("editor_s23") { Editor(app, "forest0", {}, { _, _ -> }, {}) }
     @Test @Config(qualifiers = "w360dp-h780dp-xhdpi") fun editorS22() = shot("editor_pot_s22") { Editor(app, "pot1", {}, { _, _ -> }, {}) }
     @Test @Config(qualifiers = "w384dp-h823dp-xhdpi") fun editorMenu() { rule.setContent { Box(Modifier.fillMaxSize().background(Ink.paper)) { Editor(app, "pot1", {}, { _, _ -> }, {}) } }; rule.mainClock.advanceTimeBy(400); Thread.sleep(300); rule.waitForIdle(); rule.onNodeWithContentDescription("More").performClick(); rule.waitForIdle(); save("editor_menu") }
+    private fun maker(name: String, photo: String, vararg keys: String) { rule.setContent { Box(Modifier.fillMaxSize().background(Ink.paper)) { FilmMaker(app, photo, {}, {}) } }; rule.mainClock.advanceTimeBy(400); Thread.sleep(300); rule.waitForIdle(); keys.forEach { rule.onAllNodes(hasContentDescription(it, substring = true) or hasText(it)).onFirst().performScrollTo().performClick(); repeat(3) { rule.mainClock.advanceTimeBy(400); Thread.sleep(200); rule.waitForIdle() } }; save(name) }
+    @Test @Config(qualifiers = "w384dp-h823dp-xhdpi") fun filmMaker() = maker("maker_s23", "forest0")
+    @Test @Config(qualifiers = "w360dp-h780dp-xhdpi") fun filmMakerSixLayers() = maker("maker_layers_s22", "forest3", "Add a layer", "Add a layer", "Add a layer", "Sees ", "Crystals ")
+    @Test @Config(qualifiers = "w384dp-h823dp-xhdpi") fun filmMakerPrint() = maker("maker_print", "pot1", "Print", "Hard paper ")
+    @Test @Config(qualifiers = "w384dp-h823dp-xhdpi") fun filmMakerFilm() = maker("maker_film", "pot1", "Film", "Loaded ")
     private fun editor(name: String, vararg keys: String) { rule.setContent { Box(Modifier.fillMaxSize().background(Ink.paper)) { Editor(app, "forest0", {}, { _, _ -> }, {}) } }; rule.mainClock.advanceTimeBy(400); Thread.sleep(300); rule.waitForIdle(); keys.forEach { rule.onAllNodes(hasContentDescription(it, substring = true) or hasText(it)).onFirst().performClick(); repeat(3) { rule.mainClock.advanceTimeBy(400); Thread.sleep(200); rule.waitForIdle() } }; save(name) }
     @Test @Config(qualifiers = "w384dp-h823dp-xhdpi") fun editorFilters() = editor("editor_filters", "Filter", "CD case")
     @Test @Config(qualifiers = "w360dp-h780dp-xhdpi") fun editorBrush() = editor("editor_brush_s22", "Filter", "Polariser", "Brush ")

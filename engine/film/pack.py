@@ -16,7 +16,7 @@ def params(m, s, exposure=1.0, grain=1.0, halation=1.0, noise_filter=1.0, seed=1
     v4(*(s["hal"] * halation), 0)
     lo, hi = st.LE0 * L2, st.LE1 * L2; v4(lo, 1 / (hi - lo), curve_n, 2.0 ** -(s["pix"] / 8.82) ** 2); v4(look_range[0], 1 / (look_range[1] - look_range[0]), look_range[2], scan); c3 = cloud_weights(np.array(cloud), s["pix"]); v4(*c3[0], noise_filter); v4(*c3[1], grain_layers(grain)[3]); v4(*c3[2], 0)
     U, V = split_scatter(s["scatter"]); [v4(*r, 0) for r in U.reshape(10, 3)]; [v4(*r, 0) for r in V.reshape(10, 3)]
-    v4(*scan_shift(s, scan), 0); v4(*grain_layers(grain)[:3], punch); [v4(*r, 0) for r in np.eye(3)]; v4(0, 0, 0, 0); f.append(struct.pack("<4i", m["w"], m["h"], 1, long)); f.append(bytes(15 * 16))      # no filter in front of the lens (14 entries, tests/check_filter.py fills them in), black not missed
+    v4(*scan_shift(s, scan), 0); v4(*grain_layers(grain)[:3], punch); [v4(*r, 0) for r in np.eye(3)]; v4(0, 0, 0, 0); f.append(struct.pack("<4i", m["w"], m["h"], 1, long)); f.append(bytes(16 * 16))      # no filter in front of the lens (14 entries, tests/check_filter.py fills them in), black not missed
     return b"".join(f)
 
 def grain_layers(g, mono=False):

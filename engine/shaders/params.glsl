@@ -32,6 +32,7 @@ layout(set = 0, binding = 0, std140) uniform Params {
     ivec4 filterGrid;      // cells across and down, 1 = measured map, sensor pixels per cell
     vec4 filterWhite;      // colour of the clouds, length 1
     vec4 missed;           // what a sensor that cuts off black has taken off too much, scaled like the light, per Bayer position (film_black in host/film.h)
+    vec4 gone;             // small pictures of films made from recipes: the grain that averaging has taken away, as a factor for the grain table, per layer; 0 at full size
 };
 // Cell sizes of the glow map (8 sensor pixels) and the inhibitor map (4), in picture pixels
 #define GLOW_CELL max(8 / source.z, 1)

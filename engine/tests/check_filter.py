@@ -20,7 +20,7 @@ def run(S, kind, turn, delay, strength=1.0, tint=.3):
         name, i = delay; p, n = optics.two_colour(S)[i]; g = np.maximum(p @ [.9642, 1, .8251], .02); q = g ** (tint - 1); q = q / (np.array([.35, .53, .12]) @ (g * q)) * E; A, P = p @ CAM * q[:, None], n @ CAM * q[:, None]
     f = np.zeros((13, 4), np.float32); f[0:3, :3], f[3:6, :3] = A, P; f[6] = [0, 0, 1 / W, 1 / H]; f[9] = [np.cos(2 * a), np.sin(2 * a), strength, kind == "plastic"]; f[11] = [0, 0, GW / W, GH / H]
     if kind == "plastic": f[7], f[8, :2] = delay[:4], delay[4:]
-    head = bytearray(PAR); struct.pack_into("<4i", head, 0, W, H, 512, 1); blob = bytes(head[:-15 * 16]) + f[:12].tobytes() + struct.pack("<4i", GW, GH, 0, 16) + np.r_[WHITE, 0].astype(np.float32).tobytes() + bytes(16)
+    head = bytearray(PAR); struct.pack_into("<4i", head, 0, W, H, 512, 1); blob = bytes(head[:-16 * 16]) + f[:12].tobytes() + struct.pack("<4i", GW, GH, 0, 16) + np.r_[WHITE, 0].astype(np.float32).tobytes() + bytes(32)
     g = gpu.Chain(); g.buf("P", len(blob), blob); L = np.zeros((H, W, 4), np.float16); L[..., :3] = c; g.buf("light", W * H * 8, L); g.buf("map", M.nbytes, M); g.tab("rainbow", np.c_[optics.rainbow(S), np.ones(optics.STEPS)].astype(np.float16).astype(np.float32)[None]); g.buf("front", W * H * 8, out=(np.float16, (H, W, 4))); g.step("filter", gpu.groups(W, H, 16), ["P", "light", "map", "rainbow", "front"]); got = g.run(reps=1)["front"].astype(float)
     t = estimated(strength) * np.cos(2 * a); want = c @ A.T; w = t @ P.T
     if kind == "plastic":
@@ -29,11 +29,19 @@ def run(S, kind, turn, delay, strength=1.0, tint=.3):
 import json
 r = json.load(open(os.path.join(H0, "../../testdata/chart/meta.json"))); PAR = pack.params(r, st.build("kodak_vision3_500t", 3200.0))
 CASES = [("plastic", "CD case", (938 - 400, 799, 300, -535, 700, 224)), ("plastic", "screen protector", (420, 1500, 2700, 1500, 0, 2900)), ("plastic", "sleeve", (800, 90, 0, 0, 0, 0)), ("plain", "polariser", None)] + [("two", n, (n, i)) for i, n in enumerate(optics.TWO)]
-films = [(k[1], optics.seen(sp.profile(k[2]), k[4], k[7])) for k in ba.STOCKS] + [("Twilight 640T", optics.seen_by_matrix(tw.film()["xyz2exp"]))]; worst = 0; pick = films if "all" in sys.argv else films[:4] + films[-1:]
+import films as recipes, maker, check_recipes
+RECIPE = {name: (id_, maker.build(r)["sees"]) for id_, name, r in recipes.all()}; films = [(k[1], optics.seen(sp.profile(k[2]), k[4], k[7])) for k in ba.STOCKS if k[0] in recipes.REST]; worst = 0
+for name, (id_, S) in RECIPE.items():      # the first three layers, then those behind them; and the tables that host/maker.h has calculated for them
+    f = check_recipes.read(os.path.join(H0, "..", "assets", "stocks", id_ + ".film"))
+    for g in range((S.shape[1] + 2) // 3):
+        T = S[:, 3 * g:3 * g + 3]; k = T.shape[1]; T = np.concatenate([T, np.repeat(S[:, :1], 3 - k, 1)], 1); films.append((name if not g else name + ", layer 4", T)); a = np.abs(f["groups"][g]["rain"] - optics.rainbow(T)).max(), np.abs(f["groups"][g]["two"] - optics.two_colour(T)).max(); assert max(a) < 2e-3, (name, a)
+pick = films if "all" in sys.argv else films[-4:]
 def steepest():
     """how many of 255 steps one stop of light changes at most, for each film, read from the finished film files: grey, both prints"""
     import glob; out = {}
     for f in glob.glob(os.path.join(H0, "..", "assets", "stocks", "*.film")):
+        if open(f, "rb").read(8)[4] == 7:
+            q = check_recipes.read(f); X_ = sp.D50 * 2. ** np.arange(-7, 6, .05)[:, None]; name = next(n for n, v in RECIPE.items() if v[0] == os.path.basename(f)[:-5]); out[name] = out[name + ", layer 4"] = max(np.abs(np.diff(check_recipes.colour(q, X_, w)[w], axis=0)).max() for w in (0, 1)) * 255 / .05; continue
         b = open(f, "rb").read(); nt, ln, _, mono = struct.unpack_from("<4I", b, 8); lo, hi, x0, x1 = struct.unpack_from("<4f", b, 68 + 4 * 27); end = len(b) - 90 * 4 - optics.STEPS * 8; L = np.frombuffer(b[end - 2 * ln ** 3 * 8:end], np.float16).reshape(2, ln, ln, ln, 4).astype(float); C = np.frombuffer(b[end - 2 * ln ** 3 * 8 - 3 * nt * 8:end - 2 * ln ** 3 * 8], np.float16).reshape(3, nt, 4).astype(float)
         i = np.clip((C[1, :, :3] - lo) / (hi - lo), 0, 1) * (ln - 1); g = np.stack([[np.interp(i[:, j], np.arange(ln), L[p][np.arange(ln), np.arange(ln), np.arange(ln), j]) for j in range(3)] for p in (0, 1)]); out[b[28:68].split(b"\0")[0].decode()] = np.abs(np.diff(g, axis=-1)).max() * 255 / ((x1 - x0) / (nt - 1))
     return out

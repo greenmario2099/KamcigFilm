@@ -1,0 +1,50 @@
+FILMS MADE OF PHYSICAL PROPERTIES: WHERE EVERY NUMBER COMES FROM                                      30 December 2026, for version 0.8
+
+1. SOURCES
+   [1] Eastman Kodak, EP 0 969 318 B1 (2003): four complete colour negative films, every layer with crystals, amounts, ISO speed, contrast. data.epo.org
+   [2] Kodak E-4021, Portra Endura and Supra Endura; E-4020, Ultra Endura (print papers): curves. 125px.com/docs
+   [3] Kodak H-1-2383 (cinema print film, kodak.com) and H-1-2393 (Premier print film, juneleung.github.io/filmdoc): curves
+   [4] Ilford Multigrade IV RC, technical information: ISO range of every grade. freestylephoto.com
+   [5] I. Stephenson, A. Saunders, Simulating Film Grain using the Noise-Power Spectrum (2007), after Geddes and Saunders 1985: dye clouds are bell-shaped. eprints.bournemouth.ac.uk/10547
+   [6] Kodak H-1-5219, -5207, -5203, F-4017; Fujifilm AF3-0249E, AF3-176E: sensitivity, curves, sharpness, grain of the films (film/measured.py, data/kodak)
+   [7] Spektrafilm profiles (CC BY-SA): sensitivity, dyes and curves of films and papers
+   [8] Nikon F5 and Z 9 manuals: metering areas     [9] O. Liba and others, Handheld Mobile Photography in Very Low Light (2019), arXiv 1910.11336
+
+2. WHAT WAS CHECKED, AND WHAT CHANGED
+   property                          before                               published                                                      now
+   hard print paper                  contrast x 1.2, invented             ISO range Portra / Supra / Ultra Endura 113 / 104 / 96 [2]     the papers' own curves; Ultra Endura is x 1.18
+   cinema print                      2383 with contrast x 0.9             2383 ends at density 4.1, Premier 2393 at 5.4 [3]              both as they are; Premier is the hard one
+   black-and-white paper             cinema print film                    ISO range 180 160 130 110 90 60 40 for grades 00 to 5 [4]      Multigrade; grade 2 soft, grade 4 hard
+   layers hold each other back       another project's default            light of one colour alone gives 1.15-1.49 / 1.42-1.64 /        kept: ours gives 1.18-1.27 / 1.37-1.61 / 1.42-1.77
+                                                                          1.29-1.50 times the contrast [1]
+   crystals                          one size, 1.1 um at ISO 500          three sizes per colour: 2.6, 1.3, 0.6 um (ISO 450),            three sizes, width grows with the root of the speed
+                                                                          4.0, 2.3, 0.7 (ISO 750), about 0.12 um thick [1]
+   layers of one colour              5 um thick, 6 apart                  4.1 to 6.7 um, all together 23 to 25 [1]                       5.5 thick, 6.6 apart
+   dye clouds                        3 um (sigma), from memory            6.5 um across, clusters of 15 um [5]: sigma 1.3 and 3.1        kept: a pixel (8.8 um) shows the clusters
+   glow around lamps                 fitted bell curves                   a base of 125 um (0.005 inch; Fujifilm 122 [6])                optics: reflection at the base, .65 of it again and
+                                                                                                                                         again, 6 % off AaronFilm's halos from 30 to 900 um
+   centre-weighted metering          middle quarter only                  75 % on 13 % of the frame [8]                                  the same (studiotest: -5.07 stops, calculated -5.05)
+   spot metering                     0.8 % of the frame                   1.5 % [8]                                                      1.44 %
+   longest time by hand              0.1 s at 24 mm, stabilised           up to 0.33 s per frame in Google's night mode [9]              kept, on the safe side
+   Still estimates: how Fujifilm's single grain value divides among its layers; how strongly Pro 400H's fourth layer holds red back; crystal size of Tri-X; the camera's back reflecting 90 %;
+   lamps being 2 stops brighter than the sensor's limit; the two-colour filters' colours; phones exposing RAW 1.2 stops dark; the rule of automatic exposure.
+
+3. TWILIGHT, REDSCALE AND NIGHT 500T. Their curves are solved, not fitted: for every grey there is one density per layer whose print has the wanted colour, averaged over the grain. Fitted are only
+   what the layers see, how they hold each other back, and their dyes (film/physical.py). Average distance from the film of version 0.7 over ColorChecker, photos, greys and glow, in Lab units
+   (1 = just visible): Twilight (500T layers, 2383 print) 1.8, Night 500T 2.5, Redscale (Gold 200 loaded back to front, 2383 print) 2.1. The first attempts, stretching given curves, came to 5.3.
+      in the engine, whole pictures, areas of 64 pixels      median against AaronFilm's own Twilight pictures: 2.2 (indoors), 3.6 (forest), 1.8 (chart)
+      Redscale, greys                                        2.1 of 255 steps off in green, 3.1 in blue, on average
+   The comparison sheets used until then left out the quarter of the light's colour that film lets through ("Mood"), which made Night 500T look warmer than it is.
+
+4. THE SAME IN C (host/maker.h) AS IN PYTHON (film/maker.py): tests/check_recipes.py, colours from -7 to +6 stops, 95 % within 0.3 to 1.7 of 255 steps; blur, glow, light 1e-7 off.
+   A film is calculated in 40-60 ms on the PC and in 49-65 ms on the S23 Ultra.
+
+5. FOUR TO SIX LAYERS (shaders/printn.comp), S23 Ultra, 12 MP, RAW file to saved JPEG, median of 12:
+      three layers                                           249 ms, film steps  58; viewfinder size  9 ms
+      four layers, all 60 wavelengths                        651 ms, film steps 436; viewfinder size 48 ms
+      four layers, 5 wavelengths per paper layer             382 ms, film steps 200; viewfinder size 23 ms      <- in use; log exposure of the paper 0.003 to 0.007 off (95 %)
+      the same without textures (as an S24 Ultra needs)      753 ms, film steps 401; viewfinder size 45 ms
+
+6. ON THE S23 ULTRA (engine of this version): 18 of 18 pictures equal to the PC's (areas of 8 pixels 0.12 to 0.25 of 255 off), self-check right in all four ways, also as an unknown phone.
+   Final build: Twilight 328 ms, Cinema 500T 316, Pro 400H (four layers) 444, medians of 10 on the phone in use; film steps 57, 60 and 205; viewfinder size 8, 10 and 29.
+   The app: 217 photos and their looks kept after the update; a film with a fourth layer made, saved, used, changed and deleted; both pictures stayed; HDR TIFF; night photos with all four lenses.

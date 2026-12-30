@@ -2,7 +2,6 @@ package com.kamcig.film
 
 import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.cbrt
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.floor
@@ -11,12 +10,18 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.random.Random
 
-/** The light-sensitive part of a film. [size]: typical width of a crystal in micrometres; [dense]: crystals per square micrometre of one layer. */
+/**
+ * The light-sensitive part of a film. [size]: width of its large crystals in micrometres; [dense]: crystals per square micrometre of one layer. Real layers are three thin ones on top of
+ * each other, with large, medium and small crystals: 2.6, 1.3 and 0.6 um in a film of ISO 450, 4.0, 2.3 and 0.7 um at ISO 750 (Kodak, EP 0969318).
+ */
 class Emulsion(val size: Float, val dense: Float, val layers: Int) {
     companion object {
-        const val THICK = 5f; const val STEP = 6f                            // height of one layer, distance to the next, in micrometres
-        /** Faster film has larger crystals: speed grows with the light a crystal can catch, about the third power of its width. Each layer is covered about twice over. */
-        fun of(f: Film): Emulsion { val speed = Regex("\\d+").find(f.name)?.value?.toFloat() ?: 400f; val d = .14f * cbrt(speed); return Emulsion(d, 2.2f / (PI.toFloat() / 4 * d * d * 1.2f), if (f.id == "mono400") 1 else 3) }
+        const val THICK = 5.5f; const val STEP = 6.6f                        // height of the three layers of one colour together, and from there to the next, in micrometres (same patent)
+        /** Width of the three kinds, as parts of the largest, and how often each covers its layer. The smallest would cover it 2.5 times; most of them are left out, or nobody could look through. */
+        val WIDE = floatArrayOf(1f, .5f, .24f); private val COVER = floatArrayOf(1.3f, 1.3f, .5f); const val SPREAD = .2f; const val LUCK = .25f
+        private val many = FloatArray(3) { COVER[it] / (WIDE[it] * WIDE[it]) }; val SHARE = FloatArray(3) { many[it] / many.sum() }
+        /** Flat crystals all have about the same thickness, so the light one catches grows with its area: four times the speed, twice the width. */
+        fun of(f: Film): Emulsion { val r = Cabinet.recipe(f.id); val d = r?.of(0, At.CRYSTAL) ?: (3.25f * sqrt((Regex("\\d+").find(f.name)?.value?.toFloat() ?: 400f) / 600)); return Emulsion(d, many.sum() / (PI.toFloat() / 4 * d * d * exp(2 * SPREAD * SPREAD)), r?.layers?.coerceAtMost(3) ?: 3) }
     }
 }
 
@@ -31,14 +36,16 @@ class Cell(val count: Int, val at: FloatArray, val corner: FloatArray, val radiu
             val r = Random((ix * 73856093) xor (iy * 19349663) xor (seed * 83492791)); fun normal() = (sqrt(-2 * ln(1 - r.nextDouble())) * cos(2 * PI * r.nextDouble())).toFloat()
             val mean = e.dense * SIDE * SIDE; val n = IntArray(e.layers) { (mean + sqrt(mean) * normal() + .5f).toInt().coerceAtLeast(0) }; val all = n.sum(); val at = FloatArray(3 * all); val corner = FloatArray(18 * all); val radius = FloatArray(all); val rank = FloatArray(all); val layer = ByteArray(all); var i = 0
             for (l in 0 until e.layers) repeat(n[l]) {
-                val z = normal(); val big = e.size / 2 * exp(.3f * z); at[3 * i] = (ix + r.nextFloat()) * SIDE; at[3 * i + 1] = (iy + r.nextFloat()) * SIDE; at[3 * i + 2] = l * Emulsion.STEP + r.nextFloat() * Emulsion.THICK; radius[i] = big; layer[i] = l.toByte()
-                rank[i] = below(-(.8f * z + .6f * normal()))                  // large crystals catch more light, but chance has its say too; evenly spread from 0 to 1
+                val which = r.nextFloat(); val kind = if (which < Emulsion.SHARE[0]) 0 else if (which < Emulsion.SHARE[0] + Emulsion.SHARE[1]) 1 else 2; val wide = ln(Emulsion.WIDE[kind]) + Emulsion.SPREAD * normal(); val big = e.size / 2 * exp(wide); at[3 * i] = (ix + r.nextFloat()) * SIDE; at[3 * i + 1] = (iy + r.nextFloat()) * SIDE; at[3 * i + 2] = l * Emulsion.STEP + r.nextFloat() * Emulsion.THICK; radius[i] = big; layer[i] = l.toByte()
+                rank[i] = late(wide + Emulsion.LUCK * normal())                  // large crystals catch more light, but chance has its say too; evenly spread from 0 to 1
                 // a flat hexagon, lying almost level, with every second corner cut off by a different amount
                 val lean = .17f * normal(); val way = r.nextFloat() * 2 * PI.toFloat(); val spin = r.nextFloat() * 2 * PI.toFloat(); val cut = .72f + .28f * r.nextFloat(); val nx = sin(lean) * cos(way); val ny = sin(lean) * sin(way)
                 for (k in 0 until 6) { val a = spin + k * PI.toFloat() / 3; val q = big * if (k and 1 == 0) 1f else cut; val x = q * cos(a); val y = q * sin(a); corner[18 * i + 3 * k] = x; corner[18 * i + 3 * k + 1] = y; corner[18 * i + 3 * k + 2] = -(nx * x + ny * y) }
                 i++ }
             return Cell(all, at, corner, radius, rank, layer)
         }
+        /** Share of all crystals that are more sensitive than one with this much width and luck. */
+        private fun late(x: Float): Float { val s = sqrt(Emulsion.SPREAD * Emulsion.SPREAD + Emulsion.LUCK * Emulsion.LUCK); var p = 0f; for (k in 0..2) p += Emulsion.SHARE[k] * below((ln(Emulsion.WIDE[k]) - x) / s); return p }
         /** Share of a normal distribution below [x] (error under 0.0001). */
         fun below(x: Float): Float { val t = 1 / (1 + .2316419 * abs(x)); val d = .3989423 * exp(-x * x / 2.0) * t * (.3193815 + t * (-.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274)))); return (if (x > 0) 1 - d else d).toFloat() }
     }
@@ -69,7 +76,7 @@ class Bench(private val e: Emulsion, private val seed: Int, private val pixel: F
     /** Crystals drawn, and how many crystals there are in the view and have developed. */
     var drawn = 0; private set; var total = 0; private set; var developed = 0; private set
     /** The widest view in which single crystals still make sense. */
-    val widest = sqrt(MOST / (e.dense * e.layers)) * .8f
+    val widest = sqrt(MOST / (e.dense * e.layers)) * .7f
     val grey = e.layers == 1
     /** Strength of one dye cloud: where every crystal of a layer has developed, its clouds together just reach full light, or in the negative dark dye. */
     private val faint = FloatArray(3) { .85f / (e.dense * AREA * cloud(it) * cloud(it)) }; private val weak = FloatArray(3) { (1.25f / (e.dense * AREA * cloud(it) * cloud(it))).coerceAtMost(.6f) }

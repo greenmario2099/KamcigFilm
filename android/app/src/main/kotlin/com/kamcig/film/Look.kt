@@ -1,5 +1,8 @@
 package com.kamcig.film
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import org.json.JSONObject
 
 /** Picture formats: long side divided by short side, 0 = everything the sensor saw. */
@@ -30,12 +33,21 @@ data class Look(
 
     fun json(): JSONObject = JSONObject().put("film", film).put("exposure", exposure).put("scan", scan).put("kelvin", kelvin).put("mood", mood).put("grain", grain).put("punch", punch)
         .put("halation", halation).put("clean", clean).put("auto", auto).put("rebuild", rebuild).put("format", format.name).put("pull", pull)
-        .put("filter", filter.name).put("turn", turn).put("body", body).put("amount", amount).put("moveX", moveX).put("moveY", moveY).put("where", where.name).put("brush", brush)
+        .put("filter", filter.name).put("turn", turn).put("body", body).put("amount", amount).put("moveX", moveX).put("moveY", moveY).put("where", where.name).put("brush", brush).put("made", MADE)
 
     companion object {
-        fun of(j: JSONObject): Look {
+        /** Which generation of films a stored look was made for: 8 = made of physical properties. */
+        const val MADE = 8
+        /**
+         * Looks stored before version 0.8 name films that have been rebuilt since. What was left at the film's own setting moves to its new one. [print]: the look of a finished picture; it
+         * gets a name that no present look has, so that saving again never replaces a picture made with the older film.
+         */
+        fun of(j: JSONObject, print: Boolean = false): Look { val l = read(j); if (j.optInt("made") >= MADE || !Films.rebuilt(l.film)) return l; if (print) return l.copy(film = l.film + "@7")
+            val old = when (l.film) { "twilight640" -> Look("", grain = 1f, punch = 0f, auto = false, rebuild = false); "redscale" -> Look("", grain = 1.4f, punch = 0f, auto = false, rebuild = false); else -> Look("") }; val new = Films[l.film].look
+            return l.copy(grain = if (l.grain == old.grain) new.grain else l.grain, punch = if (l.punch == old.punch) new.punch else l.punch, auto = if (l.auto == old.auto) new.auto else l.auto, rebuild = if (l.rebuild == old.rebuild) new.rebuild else l.rebuild) }
+        private fun read(j: JSONObject): Look {
             val base = Films[j.optString("film")].look; fun f(k: String, d: Float) = j.optDouble(k, d.toDouble()).toFloat().let { if (it.isFinite()) it else d }
-            return Look(base.film, f("exposure", 0f), f("scan", 0f), f("kelvin", base.kelvin), f("mood", base.mood), f("grain", base.grain), f("punch", base.punch), f("halation", 1f), f("clean", 1f),
+            return Look(j.optString("film").takeIf { it.startsWith(Cabinet.OWN) || it.endsWith("@7") } ?: base.film, f("exposure", 0f), f("scan", 0f), f("kelvin", base.kelvin), f("mood", base.mood), f("grain", base.grain), f("punch", base.punch), f("halation", 1f), f("clean", 1f),
                 j.optBoolean("auto", base.auto), j.optBoolean("rebuild", base.rebuild), Format.entries.firstOrNull { it.name == j.optString("format") } ?: Format.FULL, j.optInt("pull").coerceIn(0, 3),
                 Filter.entries.firstOrNull { it.name == j.optString("filter") } ?: Filter.NONE, f("turn", 0f), f("body", 1f), f("amount", 1f), f("moveX", 0f), f("moveY", 0f), Where.entries.firstOrNull { it.name == j.optString("where") } ?: Where.SKY, j.optInt("brush"))
         }
@@ -48,24 +60,31 @@ class Film(val id: String, val name: String, val note: String, val light: Int, v
 /** All films, in the order of the picker. Their settings must equal those inside the film files; FilmsTest compares them. */
 object Films {
     private fun film(id: String, name: String, light: Int, note: String, look: Look = Look(id)) = Film(id, name, note, light, look)
-    val all = listOf(
-        film("twilight640", "Twilight 640T", 3200, "Cyan skies, purple shadows, red glow", Look("twilight640", grain = 1f, punch = 0f, auto = false, rebuild = false)),
-        film("night500", "Night 500T", 3200, "Tungsten film with a warm glow around lights"),
-        film("cine500", "Cinema 500T", 3200, "Clean tungsten cinema film"),
-        film("day250", "Daylight 250D", 5500, "Cinema film for daylight"),
-        film("day50", "Daylight 50D", 5500, "Finest grain, made for sun"),
-        film("portra160", "Portra 160", 5500, "Soft portraits"),
-        film("portra400", "Portra 400", 5500, "All-round portrait film"),
-        film("portra800", "Portra 800", 5500, "Portraits in low light"),
-        film("gold200", "Gold 200", 5500, "Warm holiday colour"),
-        film("ektar100", "Ektar 100", 5500, "Strong, clean colour"),
-        film("fuji200", "Fuji C200", 5500, "Everyday Fuji green"),
-        film("fuji400h", "Fuji Pro 400H", 5500, "Cool and gentle"),
-        film("mono400", "Mono 400", 5500, "Black and white"),
-        film("inverse500", "Inverse 500T", 3200, "Colours swapped, red turns blue"),
-        film("redscale", "Redscale", 5500, "Loaded back to front, black to red to yellow", Look("redscale", grain = 1.4f, punch = 0f, auto = false, rebuild = false)),
-        film("plain", "No film", 5500, "The photo as the sensor saw it", Look("plain", mood = 0f, grain = 0f, punch = 0f)),
+    private fun real(id: String, name: String, light: Int, note: String, punch: Float) = Film(id, name, note, light, Look(id, grain = 1f, punch = punch))      // grain as its maker measured it; punch: 1 = hard paper
+    private val built = listOf(
+        film("twilight640", "Twilight 640T", 3200, "Cyan skies, purple shadows, red glow", Look("twilight640", grain = 2.95f, punch = 0f, auto = false)),
+        real("night500", "Night 500T", 3200, "Tungsten film with a warm glow around lights", 0f),
+        real("cine500", "Cinema 500T", 3200, "Clean tungsten cinema film", 1f),
+        real("day250", "Daylight 250D", 5500, "Cinema film for daylight", 1f),
+        real("day50", "Daylight 50D", 5500, "Finest grain, made for sun", 1f),
+        real("fuji200", "Fuji C200", 5500, "Everyday Fuji green", 0f),
+        real("fuji400h", "Fuji Pro 400H", 5500, "Cool and gentle, with a fourth layer", 0f),
+        real("mono400", "Mono 400", 5500, "Black and white, like Tri-X", 0f),
+        real("inverse500", "Inverse 500T", 3200, "Colours swapped, red turns blue", 1f),
+        film("redscale", "Redscale", 5500, "Loaded back to front, black to red to yellow", Look("redscale", grain = 4.3f, punch = 0f, auto = false)),
     )
-    private val byId = all.associateBy { it.id }
-    operator fun get(id: String) = byId[id] ?: all.first()
+    /** Set aside on 30 December 2026, because they look too much alike. Photos taken with them still find them here. */
+    private val resting = listOf(film("portra160", "Portra 160", 5500, "Soft portraits"), film("portra400", "Portra 400", 5500, "All-round portrait film"), film("portra800", "Portra 800", 5500, "Portraits in low light"), film("gold200", "Gold 200", 5500, "Warm holiday colour"), film("ektar100", "Ektar 100", 5500, "Strong, clean colour"))
+    private val plain = film("plain", "No film", 5500, "The photo as the sensor saw it", Look("plain", mood = 0f, grain = 0f, punch = 0f))
+    private val byId = (built + resting + plain).associateBy { it.id }; private val versions = java.util.concurrent.ConcurrentHashMap<String, Film>()
+    /** The films you made that are on the shelf. */
+    var own by mutableStateOf<List<Film>>(emptyList()); private set
+    /** Everything to choose from, "No film" last. */
+    val all: List<Film> get() = built + own + plain
+    val stored get() = built + resting + plain
+    /** Is this one of the films that were rebuilt from physical properties in version 0.8? */
+    fun rebuilt(id: String) = built.any { it.id == id }
+    /** [shelf]: your films to choose from. [known]: states that photos may name. */
+    fun mine(shelf: List<Film>, known: Collection<Film>) { known.forEach { versions[it.id] = it }; own = shelf }
+    operator fun get(id: String) = byId[id.substringBefore('@')] ?: versions[id] ?: built.first()
 }

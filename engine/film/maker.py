@@ -54,7 +54,7 @@ def build(r):
     x0 = FINE[:, None] - frac @ K; D = np.stack([np.interp(GRID, FINE, frac[:, i]) for i in range(n)], 1); before = np.stack([np.interp(GRID, x0[:, i], frac[:, i]) for i in range(n)], 1)
     # Graininess: a density made of N equal grains varies by 1 / sqrt(N), and N per area = coverage / width^2. A wider spread of sizes means fewer, larger grains do the work.
     sigma = np.stack([np.interp(before[:, i] / max(l["density"], 1e-6), *sg_[i]) * np.sqrt(l["density"]) * l["roughness"] * l["crystal"] / l["crystal0"] / np.sqrt(l["coverage"]) * np.sqrt((1 + l["spread"]) / 1.35) for i, l in enumerate(L)], 1)
-    f = dict(n=n, xyz2exp=np.array(S) @ BASIS, D=D, before=before, sigma=sigma, K=K, dye=np.array(dye).T, base=base, recipe=r); f.update(printing(f)); return f
+    f = dict(n=n, sees=np.array(S).T, xyz2exp=np.array(S) @ BASIS, D=D, before=before, sigma=sigma, K=K, dye=np.array(dye).T, base=base, recipe=r); f.update(printing(f)); return f
 
 LUMA = np.array([.2289746, .6917385, .0792869])
 class Print:

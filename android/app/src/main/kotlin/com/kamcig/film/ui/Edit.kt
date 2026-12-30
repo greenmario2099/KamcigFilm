@@ -149,7 +149,7 @@ private val dials = listOf(
     Dial("Light", KELVIN.size, { KELVIN.indexOf(Films[it.film].look.kelvin.toInt()) }, { l -> KELVIN.indices.minBy { kotlin.math.abs(KELVIN[it] - l.kelvin) } }, { l, i -> l.copy(kelvin = KELVIN[i].toFloat()) }, { if (it.kelvin == 0f) "Auto" else "${it.kelvin.toInt()} K" }, 10),
     percent("Mood", 100, 5, { 1f }, { it.mood }, { l, v -> l.copy(mood = v) }),
     percent("Punch", 150, 5, { 1f }, { it.punch }, { l, v -> l.copy(punch = v) }),
-    percent("Grain", 200, 5, { max(it.look.grain, 1f) }, { it.grain }, { l, v -> l.copy(grain = v) }),
+    percent("Grain", 400, 10, { max(it.look.grain, 1f) }, { it.grain }, { l, v -> l.copy(grain = v) }),
     percent("Glow", 300, 10, { 1f }, { it.halation }, { l, v -> l.copy(halation = v) }),
     percent("Noise filter", 300, 10, { 1f }, { it.clean }, { l, v -> l.copy(clean = v) }),
 )
@@ -158,10 +158,10 @@ private val STRENGTH = Dial("Strength", 31, { 20 }, { (it.amount * 20).roundToIn
 private val THICKNESS = Dial("Thickness", 49, { 18 }, { ((it.body - .1f) * 20).roundToInt().coerceIn(0, 48) }, { l, i -> l.copy(body = .1f + i / 20f) }, { "${(it.body * 100).roundToInt()}%" }, 10)
 private val TINT = Dial("Tint", 21, { 6 }, { (it.body * 20).roundToInt().coerceIn(0, 20) }, { l, i -> l.copy(body = i / 20f) }, { "${(it.body * 100).roundToInt()}%" }, 10)
 private fun dialsOf(f: Filter) = when { f == Filter.NONE -> emptyList(); f.plastic -> listOf(ANGLE, THICKNESS, STRENGTH); f.colours -> listOf(ANGLE, TINT, STRENGTH); else -> listOf(ANGLE, STRENGTH) }
-private val help = mapOf("Exposure" to "More or less light on the film", "Print" to "Brightness of the print, grain stays the same", "Light" to "The light that looks neutral", "Mood" to "How much of the light's own colour stays when Light is on Auto", "Punch" to "Deep blacks and rich colour", "Grain" to "100% is this film's own grain", "Glow" to "Red glow around bright lights", "Noise filter" to "Removes the sensor's noise, not the film grain",
+private val help = mapOf("Exposure" to "More or less light on the film", "Print" to "Brightness of the print, grain stays the same", "Light" to "The light that looks neutral", "Mood" to "How much of the light's own colour stays when Light is on Auto", "Punch" to "0% soft print paper, 100% hard paper: deeper blacks, richer colour", "Grain" to "100% is this film's own grain", "Glow" to "Red glow around bright lights", "Noise filter" to "Removes the sensor's noise, not the film grain",
     "Turn" to "Turns the filter on the lens", "Thickness" to "Thicker plastic moves on through the colours", "Tint" to "How much of the filter's own colour stays in the whole picture", "Strength" to "100% is like a real filter on a clear day")
 
-@Composable fun Editor(app: KamcigApp, id: String, onBack: () -> Unit, onShare: (String, Boolean) -> Unit, say: (String) -> Unit, onMicroscope: (String) -> Unit = {}) {
+@Composable fun Editor(app: KamcigApp, id: String, onBack: () -> Unit, onShare: (String, Boolean) -> Unit, say: (String) -> Unit, onMicroscope: (String) -> Unit = {}, onMake: () -> Unit = {}) {
     val desk = remember(id) { Desk(app, id) }; val scope = rememberCoroutineScope(); val photo = app.library[id]
     LaunchedEffect(desk) { desk.run() }; DisposableEffect(desk) { onDispose { app.scope.launch { desk.close() } } }
     if (photo == null) { LaunchedEffect(Unit) { onBack() }; return }
@@ -203,7 +203,7 @@ private val help = mapOf("Exposure" to "More or less light on the film", "Print"
             ValueKey("Highlights", if (desk.look.rebuild) "Rebuilt" else "As shot", false, changed = desk.look.rebuild != Films[desk.look.film].look.rebuild) { desk.set(desk.look.copy(rebuild = !desk.look.rebuild)) }
             ValueKey("Format", desk.look.format.label, false, changed = desk.look.format != Format.FULL) { desk.set(desk.look.copy(format = Format.entries[(desk.look.format.ordinal + 1) % Format.entries.size])) }
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp)) { Tab("Film", !front, desk.look.film != Films.all.first().id) { desk.front = false }; Tab("Filter", front, filter != Filter.NONE) { desk.front = true } }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp)) { Tab("Film", !front, desk.look.film != Films.all.first().id) { desk.front = false }; Tab("Filter", front, filter != Filter.NONE) { desk.front = true }; Spacer(Modifier.weight(1f)); if (!front && desk.look.film != "plain") Tab(if (Films.own.any { it.id == desk.look.film }) "Change film" else "Make a film", false, false) { desk.keep(); onMake() } }
         val turn = desk.picture?.info?.turn ?: 0
         if (front) Strip(Filter.entries, filter, { it.name }, { it.short }, { desk.filters[it] }, turn) { desk.set(desk.look.behind(it)); knob = 0 } else FilmStrip(desk.look.film, { desk.strip[it.id] }, turn) { desk.set(desk.look.on(it)) }
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
@@ -222,7 +222,7 @@ private val help = mapOf("Exposure" to "More or less light on the film", "Print"
         row("Keep as preset") { val name = "${Films[desk.look.film].name} ${app.settings.presets.size + 1}"; app.settings.presets += name to desk.look.bare; say("Saved as \"$name\"") }
         app.settings.presets.forEach { (n, l) -> row("Use \"$n\"") { desk.set(l.copy(brush = desk.look.brush)) } }
         if (saved) row("Replace the last saved picture") { desk.keep(); app.scope.launch { app.library[desk.id]?.let { p -> runCatching { app.darkroom.save(p, over = true) }.fold({ uri -> app.library.change(p.id) { it.printed(uri.toString(), p.look) }; say("The last picture was replaced") }, { say("Not saved: ${it.message}") }) } } }
-        row("Grain microscope", scope)
+        if ((com.kamcig.film.Cabinet.recipe(desk.look.film)?.layers ?: 3) <= 3) row("Grain microscope", scope)
         if (app.settings.clips && desk.look.filter != Filter.NONE) row("Save as clip") { desk.keep(); app.darkroom.film(desk.id, say) }
         row("Export as 32-bit HDR TIFF") { desk.keep(); app.darkroom.export(listOf(desk.id), say) }
         app.library[desk.id]?.saved?.let { row("Open in gallery") { open(it) } }

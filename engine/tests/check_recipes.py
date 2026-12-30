@@ -8,7 +8,7 @@ def read(path):
         nonlocal at
         k = int(np.prod(s)); v = np.frombuffer(b, t, k, at).reshape(s); at += v.nbytes; return v.astype(float) if t != "<i4" else v
     o["extra"], o["range"], o["couple"] = take(10), take(2, 3), take(6, 6); o["groups"] = [dict(xyz=take(3, 3), hal=take(3), cloud=take(3), shift=take(3), glow=take(64, 3), pitch=take(o["np"]), U=take(o["np"], 2, 5, 3), V=take(o["np"], 2, 5, 3), curves=take(3, o["nt"], 4, t="<f2")[..., :3], two=take(5, 2, 3, 3), rain=take(768, 4, t="<f2")[:, :3]) for _ in range(2 if o["n"] > 3 else 1)]
-    if o["n"] > 3: o["spec"] = take(int(take(1, t="<i4")[0]), 4, 4)
+    if o["n"] > 3: k = int(take(1, t="<i4")[0]); o["spec"] = take(2, k, 3, 4)
     o["look"] = take(2, o["ln"], o["ln"], o["ln"], 4, t="<f2")[..., :3]; assert at == len(b), (at, len(b)); return o
 def table(T, u):
     """trilinear reading, u = 0..1 for x, y, z; T is stored z, y, x"""
@@ -19,7 +19,7 @@ def colour(f, X, punch):
     n = f["n"]; G = f["groups"]; L = np.concatenate([np.maximum(X @ g["xyz"].T, 1e-6) for g in G], 1); e = np.log2(L); g_ = np.linspace(-4, 4, f["nt"]) * np.log2(10); c = np.concatenate([g["curves"] for g in G], 2); k = L.shape[1]
     D = np.stack([np.interp(e[:, i], g_, c[0, :, i]) for i in range(k)], 1); d = np.stack([np.interp(e[:, i] - D @ f["couple"][i, :k], g_, c[1, :, i]) for i in range(k)], 1); lo, hi = f["range"]
     if n <= 3: return [table(f["look"][w], (d - lo) / (hi - lo)) for w in (0, 1)]
-    s = np.exp(-d @ f["spec"][:, 2:, :3].reshape(-1, 6).T); return [table(f["look"][w], (np.log10(s @ f["spec"][:, w, :3]) - lo) / (hi - lo)) for w in (0, 1)]
+    q = f["spec"]; return [table(f["look"][w], (np.log10(np.maximum(np.exp(-d @ q[w, :, 1:, :3].reshape(-1, 6).T) @ q[w, :, 0, :3], 1e-30)) - lo) / (hi - lo)) for w in (0, 1)]
 if __name__ == "__main__":
     out = "build/made"; os.makedirs(out, exist_ok=True); subprocess.run([os.path.abspath("build/makefilm.exe"), "assets/library.bin", out], check=True, stdout=subprocess.DEVNULL); rng = np.random.default_rng(5); bad = 0
     greys = m.sp.D50 * 2. ** np.arange(-7, 6.1, .5)[:, None]; C = m.sp.lab2xyz(m.sp.CHECKER) / .18; X = np.concatenate([greys] + [C * 2. ** s for s in (-4, -2, 0, 2)])

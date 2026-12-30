@@ -9,7 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-enum { WLN = 81, LIB_CURVE = 1024, LIB_GRAIN = 96, LIB_EXPOSE = 128, MAKER_MOST = 6, MAKER_FINE = 4096, MAKER_NT = 256, MAKER_LN = 33, MAKER_NP = 28, MAKER_RAINBOW = 768, MAKER_GLOW = 64 };
+enum { WLN = 81, LIB_CURVE = 1024, LIB_GRAIN = 96, LIB_EXPOSE = 128, MAKER_MOST = 6, MAKER_FINE = 4096, MAKER_NT = 256, MAKER_LN = 33, MAKER_NP = 28, MAKER_RAINBOW = 768, MAKER_GLOW = 64, MAKER_NODES = 16 };
 typedef struct { char name[32]; float v[WLN]; } LibSpectrum;
 typedef struct { char name[32]; float v[LIB_CURVE]; } LibCurve;                  // density by light, log10 -4 .. 4 around middle grey
 typedef struct { char name[32]; int32_t n; float d[LIB_GRAIN], s[LIB_GRAIN]; } LibGrain;      // spread of density through a 48 um hole, by density
@@ -34,7 +34,7 @@ static double evenf(const float *v, int n, double x) { if (x <= 0) return v[0]; 
 static double uneven(const float *x, const float *y, int step, int n, double q) { if (q <= x[0]) return y[0]; if (q >= x[n - 1]) return y[(n - 1) * step]; int a = 0, b = n - 1; while (b - a > 1) { int m = (a + b) / 2; if (x[m] <= q) a = m; else b = m; } return y[a * step] + ((double)y[b * step] - y[a * step]) * (q - x[a]) / ((double)x[b] - x[a]); }
 
 static const double MAKER_P3[9] = { 2.4934969, -.9313836, -.4027108, -.8294890, 1.7626641, .0236247, .0358458, -.0761724, .9568845 }, MAKER_WHITE[3] = { .95047, 1, 1.08883 }, MAKER_LUMA[3] = { .2289746, .6917385, .0792869 };
-typedef struct { const LibPaper *p; double pb[WLN], cm[WLN][3], w[WLN][3], middle[3], lamp[3], black; } MakerPrint;
+typedef struct { const LibPaper *p; double pb[WLN], cm[WLN][3], w[WLN][3], middle[3], lamp[3], black, whole[3]; } MakerPrint;      // whole: exposure through clear film, log10; only films with more than three layers count from there
 static void print_look(const MakerPrint *q, const double *le, double *xyz) {      // exposure of the paper's layers -> colour of the print, XYZ
     double d[3]; for (int c = 0; c < 3; c++) d[c] = uneven(q->p->e, &q->p->d[0][c], 3, q->p->n, le[c]); xyz[0] = xyz[1] = xyz[2] = 0;
     for (int i = 0; i < WLN; i++) { double t = q->pb[i] * exp(-M_LN10 * (d[0] * q->p->dye[i][0] + d[1] * q->p->dye[i][1] + d[2] * q->p->dye[i][2])); for (int c = 0; c < 3; c++) xyz[c] += t * q->cm[i][c]; }
@@ -99,7 +99,8 @@ static void made_print(Made *m, const Library *l, const float *r, int which) {
     for (int c = 0; c < 3; c++) want[c] = MAKER_WHITE[c] * mid; if (q->p->kind == 2) { int i = 0; while (i < q->p->n - 2 && q->p->d[i + 1][0] < -log10(mid)) i++; q->middle[0] = q->middle[1] = q->middle[2] = q->p->e[i] + (-log10(mid) - q->p->d[i][0]) / fmax(1e-9, q->p->d[i + 1][0] - q->p->d[i][0]) * (q->p->e[i + 1] - q->p->e[i]); }
     else { for (int c = 0; c < 3; c++) { int i = 0; while (i < q->p->n - 2 && q->p->d[i + 1][c] < .75) i++; q->middle[c] = q->p->e[i]; } solve3(grey_off, &(GreyJob){ q, want }, q->middle); }
     paper_light(m, q, m->middle, le);
-    if (r[R_LAMP_SET] > 0 && which == 0) for (int c = 0; c < 3; c++) q->lamp[c] = r[R_LAMP0 + c];
+    if (r[R_LAMP_SET] > 1) for (int c = 0; c < 3; c++) q->lamp[c] = q->middle[c] - le[c] + r[R_LAMP0 + c];      // neutral grey, and the filters added to that
+    else if (r[R_LAMP_SET] > 0 && which == 0) for (int c = 0; c < 3; c++) q->lamp[c] = r[R_LAMP0 + c];
     else if (r[R_LAMP_SET] > 0 && m->print[0].p->kind == q->p->kind) {      // the harder paper gets the filters with which middle grey has the same tint
         double at[3], x[3], y0, y; const MakerPrint *a = &m->print[0]; paper_light(m, a, m->middle, at); for (int c = 0; c < 3; c++) at[c] += a->lamp[c]; print_look(a, at, x); y0 = x[1]; y = y0 * mid / r[R_MID0]; for (int c = 0; c < 3; c++) { want[c] = x[c] / y0 * y; at[c] = q->middle[c]; } solve3(grey_off, &(GreyJob){ q, want }, at); for (int c = 0; c < 3; c++) q->lamp[c] = at[c] - le[c];
     } else for (int c = 0; c < 3; c++) q->lamp[c] = q->middle[c] - le[c];
@@ -144,10 +145,34 @@ static void made_group(const Made *m, const Library *l, const float *r, int from
     }
     bytes_add(b, xyz, 36); bytes_add(b, hal, 12); bytes_add(b, cloud, 12); bytes_add(b, per_stop, 12); bytes_add(b, glow, sizeof glow); bytes_add(b, pitch, sizeof pitch); bytes_add(b, U, sizeof U); bytes_add(b, V, sizeof V); bytes_add(b, c16, 3 * MAKER_NT * 8); bytes_add(b, two, sizeof two); bytes_add(b, rain, MAKER_RAINBOW * 8); free(c16); free(rain);
 }
+// Which wavelengths are enough to tell how much light reaches the paper? Each of its layers sees a narrow band, and through smooth dyes a few points of it, weighted right, say as much as all
+// of them. The weights are fitted to densities as photos have them and are never negative; the point whose loss costs least is dropped until five are left for each layer of each paper.
+// A phone's graphics chip needs 380 ms for all 60 wavelengths of 12 million pixels, and 15 are off by 0.003 to 0.007 (log exposure, 95 %; results/evidence/film_physics.txt).
+enum { NODES_K = 5, NODES_C = 41, NODES_S = 500 };
+static double nodes_fit(const double (*G)[NODES_C], const double *h, double all_, const char *on, double *w, int turns) {      // non-negative least squares; returns the squared error
+    int id[NODES_C], n = 0; for (int i = 0; i < NODES_C; i++) if (on[i]) id[n++] = i; else w[i] = 0; double M[NODES_C][NODES_C + 1]; for (int i = 0; i < n; i++) { for (int j = 0; j < n; j++) M[i][j] = G[id[i]][id[j]]; M[i][i] *= 1 + 1e-9; M[i][n] = h[id[i]]; }
+    for (int i = 0; i < n; i++) for (int j = i + 1; j < n; j++) { double m = M[j][i] / M[i][i]; for (int k = i; k <= n; k++) M[j][k] -= m * M[i][k]; } for (int i = n - 1; i >= 0; i--) { double v = M[i][n]; for (int k = i + 1; k < n; k++) v -= M[i][k] * w[id[k]]; w[id[i]] = v / M[i][i]; } int ok = 1; for (int i = 0; i < n; i++) ok &= w[id[i]] >= 0;
+    if (!ok) { for (int i = 0; i < n; i++) w[id[i]] = fmax(0, w[id[i]]); for (int t = 0; t < turns; t++) for (int i = 0; i < n; i++) { double g = h[id[i]]; for (int k = 0; k < n; k++) g -= G[id[i]][id[k]] * w[id[k]]; w[id[i]] = fmax(0, w[id[i]] + g / G[id[i]][id[i]]); } }
+    double e = all_; for (int i = 0; i < n; i++) { double g = 0; for (int k = 0; k < n; k++) g += G[id[i]][id[k]] * w[id[k]]; e += w[id[i]] * (g - 2 * h[id[i]]); } return e;
+}
+static void made_nodes(const Made *m, int paper, float (*node)[12]) {
+    const MakerPrint *q = &m->print[paper]; memset(node, 0, MAKER_NODES * 48); double (*T)[WLN] = malloc(NODES_S * sizeof *T); uint32_t seed = 7;
+    #define RANDOM (((seed = seed * 1664525u + 1013904223u) >> 8) / 16777216.)
+    for (int s = 0; s < NODES_S; s++) { double e = -3 + 5. * (s / 2 + .5) / (NODES_S / 2), d[MAKER_MOST]; for (int k = 0; k < m->n; k++) { double z = 0; for (int i = 0; i < 6; i++) z += RANDOM - .5; d[k] = even(m->before[k], MAKER_NT, (e + (s & 1 ? .42 : 1.) * z + 4) / 8 * (MAKER_NT - 1)); } for (int i = 0; i < WLN; i++) { double a = 0; for (int k = 0; k < m->n; k++) a += d[k] * m->dye[k][i]; T[s][i] = exp(-M_LN10 * a); } }
+    #undef RANDOM
+    for (int c = 0; c < 3; c++) {      // every second wavelength is tried
+        double G[NODES_C][NODES_C] = { { 0 } }, h[NODES_C] = { 0 }, w[NODES_C] = { 0 }, most = 0; char on[NODES_C]; int left = 0; for (int i = 0; i < WLN; i++) most = fmax(most, q->w[i][c]); for (int i = 0; i < NODES_C; i++) left += on[i] = q->w[2 * i][c] > 1e-3 * most;
+        for (int s = 0; s < NODES_S; s++) { double F = 0, a[NODES_C]; for (int i = 0; i < WLN; i++) F += T[s][i] * q->w[i][c]; for (int i = 0; i < NODES_C; i++) { a[i] = on[i] ? T[s][2 * i] / F : 0; h[i] += a[i]; for (int j = 0; j <= i; j++) G[i][j] += a[i] * a[j]; } } for (int i = 0; i < NODES_C; i++) for (int j = 0; j < i; j++) G[j][i] = G[i][j];      // relative errors count: the paper answers to the logarithm of light
+        while (left > NODES_K) {
+            nodes_fit(G, h, NODES_S, on, w, 60); int out = -1; double least = 1e300; for (int i = 0; i < NODES_C; i++) if (on[i]) { double v; if (left > 9) v = w[i] * w[i] * G[i][i]; else { double u[NODES_C]; on[i] = 0; v = nodes_fit(G, h, NODES_S, on, u, 80); on[i] = 1; } if (v < least) { least = v; out = i; } } on[out] = 0; left--; }
+        nodes_fit(G, h, NODES_S, on, w, 2000); const double whole = exp(M_LN10 * q->whole[c]); for (int i = 0, k = NODES_K * c; i < NODES_C; i++) if (on[i]) { node[k][c] = (float)(w[i] / whole); for (int j = 0; j < m->n; j++) node[k][4 + j + (j > 2)] = (float)(M_LN10 * m->dye[j][2 * i]); k++; }
+    }
+    free(T);
+}
 typedef struct { const Made *m; uint16_t *out; int from, to; const double *lo, *hi; } LookJob;
 static void look_slices(LookJob *j) {      // the print as a table: over the densities of up to three layers, or over the exposure of the paper; first on the soft paper, then on the hard one
     const Made *m = j->m; const int N = MAKER_LN; for (int s = j->from; s < j->to; s++) { const MakerPrint *q = &m->print[s / N]; const int z = s % N; for (int y = 0; y < N; y++) for (int x = 0; x < N; x++) {
-        const int at[3] = { x, y, z }; double v[3], le[3], c[3]; for (int i = 0; i < 3; i++) v[i] = j->lo[i] + (j->hi[i] - j->lo[i]) * at[i] / (N - 1); if (m->n > 3) memcpy(le, v, 24); else { if (m->n == 1) v[0] = (v[0] + v[1] + v[2]) / 3; paper_light(m, q, v, le); }
+        const int at[3] = { x, y, z }; double v[3], le[3], c[3]; for (int i = 0; i < 3; i++) v[i] = j->lo[i] + (j->hi[i] - j->lo[i]) * at[i] / (N - 1); if (m->n > 3) for (int i = 0; i < 3; i++) le[i] = v[i] + q->whole[i]; else { if (m->n == 1) v[0] = (v[0] + v[1] + v[2]) / 3; paper_light(m, q, v, le); }
         for (int i = 0; i < 3; i++) le[i] += q->lamp[i]; print_screen(q, le, c); uint16_t *o = j->out + 4 * (((size_t)s * N + y) * N + x); for (int i = 0; i < 3; i++) o[i] = maker_half(c[i]); o[3] = 0x3c00; } }
 }
 #include <pthread.h>
@@ -158,11 +183,10 @@ static uint8_t *maker_film(const Library *l, const float *r, const char *name, s
     Made *m = calloc(1, sizeof *m); made_layers(m, l, r); made_print(m, l, r, 0); made_print(m, l, r, 1); const int n = m->n, more = n > 3; Bytes out = { 0 }, *b = &out; char title[40] = { 0 }; snprintf(title, sizeof title, "%s", name);
     const uint32_t head[8] = { 0, 7, MAKER_NT, MAKER_LN, MAKER_NP, n == 1, (uint32_t)r[R_LIGHT], (uint32_t)n }; bytes_add(b, "FILM", 4); bytes_add(b, head + 1, 28); bytes_add(b, title, 40); float shift[3], couple[36] = { 0 }; for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) couple[6 * i + j] = (float)(m->couple[j][i] * log2(10));      // rows: the layer that is held back
     double lo[3], hi[3]; if (!more) { double top = 2.25; for (int k = 0; k < n; k++) top = fmax(top, m->top[k] + .15); for (int c = 0; c < 3; c++) { lo[c] = -.15; hi[c] = top; } }
-    else for (int c = 0; c < 3; c++) { lo[c] = 1e9; hi[c] = -1e9; for (int w = 0; w < 2; w++) { const MakerPrint *q = &m->print[w]; const LibPaper *p = q->p; const double a = p->d[0][c], z = p->d[p->n - 1][c]; int i = 0, j = p->n - 1; while (i < p->n - 1 && p->d[i][c] < a + .001 * (z - a)) i++; while (j > 0 && p->d[j][c] > z - .001 * (z - a)) j--; lo[c] = fmin(lo[c], p->e[i] - q->lamp[c] - .02); hi[c] = fmax(hi[c], p->e[j] - q->lamp[c] + .02); } }
+    else { const double none[MAKER_MOST] = { 0 }; for (int w = 0; w < 2; w++) paper_light(m, &m->print[w], none, m->print[w].whole); } if (more) for (int c = 0; c < 3; c++) { lo[c] = 1e9; hi[c] = -1e9; for (int w = 0; w < 2; w++) { const MakerPrint *q = &m->print[w]; const LibPaper *p = q->p; const double a = p->d[0][c], z = p->d[p->n - 1][c]; int i = 0, j = p->n - 1; while (i < p->n - 1 && p->d[i][c] < a + .001 * (z - a)) i++; while (j > 0 && p->d[j][c] > z - .001 * (z - a)) j--; lo[c] = fmin(lo[c], p->e[i] - q->lamp[c] - q->whole[c] - .02); hi[c] = fmax(hi[c], p->e[j] - q->lamp[c] - q->whole[c] + .02); } }
     FLOATS(r[R_BOOST], r[R_SKY], r[R_PLAIN], 0, r[R_MOOD], r[R_GRAIN], r[R_PUNCH], r[R_AUTO], r[R_REBUILD], r[R_WIDTH]); FLOATS((float)lo[0], (float)lo[1], (float)lo[2], (float)hi[0], (float)hi[1], (float)hi[2]); bytes_add(b, couple, sizeof couple); made_group(m, l, r, 0, b, shift); if (more) made_group(m, l, r, 3, b, shift);
-    if (more) {      // light through the dyes, wavelength by wavelength; those the paper does not see are left out
-        double all_[2][3] = { { 0 } }; int first = WLN, last = 0; for (int w = 0; w < 2; w++) for (int c = 0; c < 3; c++) for (int i = 0; i < WLN; i++) all_[w][c] += m->print[w].w[i][c]; for (int i = 0; i < WLN; i++) { double s = 0; for (int w = 0; w < 2; w++) for (int c = 0; c < 3; c++) s = fmax(s, m->print[w].w[i][c] / all_[w][c]); if (s > 1e-5) { if (first == WLN) first = i; last = i; } }
-        const int32_t count = last - first + 1; bytes_add(b, &count, 4); for (int i = first; i <= last; i++) { float v[16] = { 0 }; for (int c = 0; c < 3; c++) { v[c] = (float)m->print[0].w[i][c]; v[4 + c] = (float)m->print[1].w[i][c]; } for (int k = 0; k < n; k++) v[8 + k + (k > 2)] = (float)(M_LN10 * m->dye[k][i]); bytes_add(b, v, sizeof v); } }
+    if (more) {      // light through the dyes, at a few wavelengths for each paper
+        float node[MAKER_NODES][12]; const int32_t count = MAKER_NODES; bytes_add(b, &count, 4); for (int w = 0; w < 2; w++) { made_nodes(m, w, node); bytes_add(b, node, sizeof node); } }
     const size_t look = (size_t)MAKER_LN * MAKER_LN * MAKER_LN * 2 * 8; uint16_t *t = malloc(look); enum { W = 4 }; LookJob j[W]; pthread_t th[W]; int on[W] = { 0 }; for (int i = 0; i < W; i++) { j[i] = (LookJob){ m, t, 2 * MAKER_LN * i / W, 2 * MAKER_LN * (i + 1) / W, lo, hi }; if (i) on[i] = !pthread_create(&th[i], 0, look_run, &j[i]); } look_slices(&j[0]); for (int i = 1; i < W; i++) if (on[i]) pthread_join(th[i], 0); else look_slices(&j[i]);
     bytes_add(b, t, look); free(t); free(m); *size = out.n; return out.p;
 }

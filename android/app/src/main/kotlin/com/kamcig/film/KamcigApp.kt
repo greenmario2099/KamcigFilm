@@ -24,9 +24,11 @@ class KamcigApp : Application() {
     var fresh by mutableIntStateOf(0)                 // counts up when a thumbnail has been made
 
     override fun onCreate() {
-        super.onCreate(); settings = Settings(this); library = Library(this); quick = Engine(this, "quick"); full = Engine(this, "full"); darkroom = Darkroom(this, library, full, scope, settings)
-        scope.launch(Dispatchers.IO) { library.read(); darkroom.go() }
+        super.onCreate(); Cabinet.open(java.io.File(filesDir, "films"), assets.open("library.bin").use { it.readBytes() }) { Engine.folder(this) }; settings = Settings(this); library = Library(this); quick = Engine(this, "quick"); full = Engine(this, "full"); darkroom = Darkroom(this, library, full, scope, settings)
+        scope.launch(Dispatchers.IO) { library.read(); darkroom.go(); Cabinet.tidy(films()) }
     }
     override fun onTrimMemory(level: Int) { super.onTrimMemory(level); if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) scope.launch { quick.rest(); if (darkroom.waiting == 0) full.rest() } }
+    /** Every film that a photo, a finished picture, a preset or the camera names. */
+    fun films(): Set<String> = (library.photos.flatMap { p -> p.prints.map { it.look.film } + p.look.film } + settings.presets.map { it.second.film } + settings.film + listOfNotNull(copied?.film)).toSet()
     fun thumbs(ids: Collection<String>) { scope.launch { ids.toList().forEach { id -> library[id]?.let { darkroom.thumb(it) }; fresh++ } } }
 }

@@ -8,13 +8,14 @@ import kotlin.math.abs
 
 /** The microscope must show what the engine calculated, not just something pretty. */
 class CrystalsTest {
+    init { Cabinet.open(kotlin.io.path.createTempDirectory("films").toFile(), java.io.File("../../engine/assets/library.bin").readBytes()) { "" } }
     private val film = Films["night500"]; private val e = Emulsion.of(film)
     private fun probe(f: (Int, Int, Int) -> Float) = Probe(FloatArray(64 * 64 * 3 + 2).also { a -> for (y in 0 until 64) for (x in 0 until 64) for (l in 0 until 3) a[(y * 64 + x) * 3 + l] = f(x, y, l); a[a.size - 2] = 1000f; a[a.size - 1] = 2000f })
 
     @Test fun aPlaceAlwaysHoldsTheSameCrystals() { val a = Cell.of(12, -7, e, 5); val b = Cell.of(12, -7, e, 5); assertArrayEquals(a.at, b.at, 0f); assertArrayEquals(a.rank, b.rank, 0f); assertTrue(!a.at.contentEquals(Cell.of(13, -7, e, 5).at)); assertTrue((0 until a.count).all { a.at[3 * it] in 96f..104f && a.at[3 * it + 1] in -56f..-48f }) }
     @Test fun sizesAndNumbersFitTheFilm() {
-        val cells = List(60) { Cell.of(it, 3, e, 1) }; val all = cells.sumOf { it.count }; assertEquals(1.0, all / (60 * 64.0 * e.dense * 3), .03); val r = cells.flatMap { it.radius.toList() }.sorted(); assertEquals(e.size / 2, r[r.size / 2], .02f); assertTrue(e.size in 1f..1.2f)
-        assertTrue(Emulsion.of(Films["day50"]).size < .6f && Emulsion.of(Films["portra800"]).size > 1.2f); assertEquals(1, Emulsion.of(Films["mono400"]).layers); assertEquals(.5f, Cell.below(0f), 1e-4f); assertEquals(.8413f, Cell.below(1f), 1e-3f); assertEquals(.0228f, Cell.below(-2f), 1e-3f)
+        val cells = List(60) { Cell.of(it, 3, e, 1) }; val all = cells.sumOf { it.count }; assertEquals(1.0, all / (60 * 64.0 * e.dense * 3), .03); val r = cells.flatMap { it.radius.toList() }.sorted(); assertTrue("three kinds of crystals", r[r.size / 5] < .16f * e.size && r[r.size * 95 / 100] > .4f * e.size); assertTrue(e.size in 2.9f..3.1f)
+        assertTrue(Emulsion.of(Films["day50"]).size < 1f && Emulsion.of(Films["portra800"]).size > 3.6f); assertEquals(1, Emulsion.of(Films["mono400"]).layers); assertEquals(.5f, Cell.below(0f), 1e-4f); assertEquals(.8413f, Cell.below(1f), 1e-3f); assertEquals(.0228f, Cell.below(-2f), 1e-3f)
     }
     /** The share of developed crystals equals what the engine says, and the large ones go first. */
     @Test fun asManyDevelopAsTheEngineSays() {

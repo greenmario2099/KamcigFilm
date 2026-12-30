@@ -4,7 +4,7 @@ Updated 30 December 2026. Meant for any phone that gives apps RAW pictures; buil
 
 ## 1. Where it stands
 
-**The app exists and runs on the S23 Ultra.** The viewfinder shows the film live on all five lenses, photos are developed and saved by themselves, and every edit is live. Version 0.6.1 is installed there. Version 0.7 makes the app fit for other phones: a Galaxy S24 Ultra had shown only pure colours. The repair is proven on the PC with the fault recreated, not yet on that phone ([evidence](results/evidence/any_phone.txt)).
+**The app exists and runs on the S23 Ultra.** The viewfinder shows the film live on all five lenses, photos are developed and saved by themselves, and every edit is live. Version 0.6.1 is installed there. Version 0.8 makes every film from physical properties and lets you make your own. Version 0.7 made the app fit for other phones: a Galaxy S24 Ultra had shown only pure colours. The repair is proven on the PC with the fault recreated, not yet on that phone ([evidence](results/evidence/any_phone.txt)).
 
 | Your requirement | Result | Status |
 |---|---|---|
@@ -69,6 +69,7 @@ Wanted, but not started.
 |---|---|---|
 | **50 MP RAW** on the S23 Ultra, and on other phones that offer it. Shelved by you on 30 December 2026 | Samsung tells other apps only of 12 MP. Its own entries list a stream of 8160 x 6120 for the main lens; it had also hidden the 30 s shutter there, and that worked. Whether another app may open it is untested. The engine develops up to 16.8 MP at once, larger files are made four times smaller | Try to open the stream with the S23 Ultra connected. If it works: develop in pieces so that all 50 MP reach the picture, and look at whether the RAW is a real Bayer mosaic or groups of 2 x 2 pixels |
 | Try 0.7 on a real S24 Ultra | The fault is recreated only on the PC | Install it, then share the phone report from Settings |
+| Portra 160, 400, 800, Gold 200 and Ektar 100 again | Set aside on 30 December 2026, because they looked too much alike | Make them from recipes with real differences: their own curves, grain and dyes on Portra Endura, and see whether they are far enough apart |
 | A way for phones that give apps no RAW | They can only import DNG files now | Decide whether finished camera pictures are good enough as a source |
 
 ## 6. Technology

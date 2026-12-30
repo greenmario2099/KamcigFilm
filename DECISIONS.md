@@ -1,6 +1,6 @@
 # Decisions record
 
-Every function in the engine and the app, what else was possible, and why this version was chosen. Updated 30 December 2026 (version 0.7, meant for any phone; tried on the S23 Ultra and the S22).
+Every function in the engine and the app, what else was possible, and why this version was chosen. Updated 30 December 2026 (version 0.8, films made of physical properties; tried on the S23 Ultra and the S22).
 
 **How to read "proof".** No one can prove that a function is the best possible in an absolute sense. Each entry says which kind of support it has:
 
@@ -236,6 +236,32 @@ At night one frame of 1/30 s holds so little light that noise drowns everything.
 | `extract.py` | Reads Kodak's curves from the vector drawing in the datasheet, not from a picture | Derived |
 | `reference.py` (all functions) | Slow, exact version of the whole chain; it defines what the phone version must match | Derived |
 
+## 7b. Films made of physical properties (`engine/host/maker.h`, `engine/film/maker.py`)
+
+Since version 0.8 every film in the list comes from a recipe: what its layers see, how their crystals and dyes behave, and the paper it is printed on. You decided that films should rest on physics alone, without corrections afterwards, and that you want to make your own with more than three layers. Sources and numbers: `film_physics.txt`.
+
+| Choice or function | Why this way | Proof |
+|---|---|---|
+| Punch comes from the paper | The slider mixes a soft and a hard paper that both exist. You chose hard paper over soft films, and normal paper for Pro 400H, C200 and Mono, which hard paper makes harsh. The factor 1.2 used at first turned out to be Kodak's Ultra Endura (1.18) | Data sheets, `film_physics.txt` |
+| `physical.py`: `target`, `Film`, `curves`, `tables`, `see`, `seen`, `spread`, `colours`, `fit` | Twilight and Redscale have to look like AaronFilm's, Night 500T like it did in 0.7. Their curves are solved from the grey scale instead of fitted, because makers mix crystals until the curve is right; that alone brought the distance from 5.3 to about 2 units. The average over the grain is what counts: strong grain lifts blacks by up to 3 units. Smoothed where the print hardly depends on a density | Measured; three ways compared |
+| Redscale is Gold 200 loaded back to front | Portra 400 and 500T fit worse (1.3 and 4.2 against 1.2 before glow was counted). It is also what people really use | Measured |
+| `measured.py`, `films.py`, `library.py`, `papers.json` | One place says what each film is, one file holds everything measured. The phone gets that file (270 KB) and can calculate every film itself | `check_measured.py`: grain 0.1 %, sharpness 0.04 |
+| `library_of`, `maker_film`, `made_layers`, `made_print`, `made_group`, `look_slices`, `look_run`, `bytes_add` | The calculation in C, the same on PC and phone, so a copy of a built-in film is exactly that film. About 60 ms on the phone, so the picture follows the ring. Alternative: sending recipes to a PC or a server, which would end the app's independence | `check_recipes.py`: 95 % within 0.3 to 1.7 of 255 steps of the exact version |
+| `planck`, `bell`, `wave`, `even`, `evenf`, `uneven`, `pick`, `maker_half`, `maker_encode` | Light of a colour temperature, a band of colour, reading tables, half precision | Derived |
+| `print_look`, `print_show`, `print_screen`, `paper_light`, `solve3`, `grey_off` | The print: light of the enlarger through all dyes onto the paper. Its filters are solved so that middle grey is neutral, or given by the recipe | `check_recipes.py` |
+| `maker_blur`, `maker_halo`, `halo_once`, `glow_total` | Scatter as two products across and down. The halo follows from the thickness of the film base and repeated reflection; a bell curve would need three numbers more and explain nothing | Compared with AaronFilm's halos: 6 % |
+| `made_nodes`, `nodes_fit` | With four to six layers a table over all densities would have a billion entries, so the chip adds up the light through the dyes. Five wavelengths per paper layer, chosen for each film, instead of 60: 382 instead of 651 ms per photo on the S23 Ultra | Measured on the phone |
+| `stock_recipe`, `stock_group`, `film_second`, `film_printn`, `film_more`, `film_greyn` | Layers 4 to 6 pass through the same steps as a second group and reuse most of the memory. Writing every step for six layers would have made all other films slower | Phone: same pictures as the PC |
+| `printn.comp`: `inhibitor`, `rowA`, `rowB`, `normals`, `onCurve`, `place`, `clump`, `onPaper` | The print for four to six layers; only the paper in use is calculated | Phone; part of the self-check |
+| Small pictures make up for lost grain (`gone` in params.glsl, `lost` in film.h) | Averaging takes the grain away, and with it the grain's effect on brightness and colour. The viewfinder and the editor therefore show the mean of four prints whose densities lie as far apart as the missing grain. Without it Twilight's viewfinder was 1.6 to 2.4 units off the finished photo, with it 0.7 to 1.3 | Measured, `check_preview.py` |
+| Grain without exaggeration | Films from a recipe have their measured grain, every layer its own. Twilight and Redscale keep the strength of AaronFilm's, 2.9 and 4.3 times 35 mm film. The slider goes up to 400 % | Data sheets; **your judgement wanted** |
+| Portra 160, 400, 800, Gold 200, Ektar 100 set aside | Your decision: too much alike. Their files stay, and photos taken with them look exactly as before | Tested: same bytes as version 0.7 |
+| `Recipe`: `of`, `with`, `holding`, `holds`, `plus`, `minus`, `numbers`, `json`, `slots`, `faster`, `notch`; `Parts` | A film as a list of numbers that never changes in place, so undoing and comparing are trivial. Stored with the names of its parts, because their order may change with an update. A new layer takes over half the dye of the one it is copied from, so adding it changes little at first | Tested |
+| `Cabinet`: `open`, `read`, `film`, `look`, `recipe`, `number`, `draft`, `save`, `remove`, `store`, `ensure`, `tidy`, `renew`; `makeFilm` | Every saved state is a film with a number calculated from its content. Photos name exactly that state, so changing or deleting a film never changes a photo. The alternative, one entry that is overwritten, would silently change old photos | Tested; phone |
+| `Films`: `real`, `rebuilt`, `mine`, `stored`; `Look.of`, `MADE`, `read` | Photos from before 0.8 move to the films' new settings where you had not chosen others. Pictures already saved count as made with the older film, so saving again never replaces them | Tested |
+| `FilmMaker`, `Lab`: `mark`, `turn`, `set`, `undo`, `run`, `attempt`, `save`, `close`; `Knob`, `Pick`, `Chip`, `even`, `percent`, `signed`, `layerKnobs`, `layerPicks`, `printPicks`, `lamp`, `paper`, `peak`, `spectral` | Your own photo on top, one ring, one row of values as in the editor, so nothing new has to be learnt. Every property of the engine is there; crystals change grain and speed together, as in real film. Hold the photo to see the film before | Tested; phone |
+| `films` (`KamcigApp`) | Which films are still needed: by photos, finished pictures, presets, the camera | Tested |
+
 ## 8. The app (`android/`)
 
 Kotlin and Jetpack Compose, Camera2, the C engine through a thin bridge. "Tested" here means the tests that run on the PC (`app/src/test`), which also draw every screen; "phone" means seen working on the S23 Ultra.
@@ -299,7 +325,7 @@ Kotlin and Jetpack Compose, Camera2, the C engine through a thin bridge. "Tested
 
 | Function | Why this way | Proof |
 |---|---|---|
-| `Emulsion.of` | Crystal size from the film's speed: about its cube root, since speed follows the light a crystal can catch. Two layers of cover per colour | Size and cover are a **judgement** in the range textbooks give |
+| `Emulsion.of`; `late` | Three kinds of crystals as in Kodak's films, sizes from the recipe. Most of the smallest are left out, or nobody could look through | Patent [1] in `film_physics.txt`; tested |
 | `Cell.of`, `below` | Crystals of a place are made from its coordinates, so they are always the same when you come back, and nothing has to be stored. Large ones develop first | Tested: as many develop as the engine says, within 1 % |
 | `Probe`: `share`, `covers` | What develops comes from the engine for exactly this photo and look, not from the finished picture | Tested |
 | `Bench`: `set`, `dye`, `plate`, `cloud`, `bar`, `turned`; `Sight`, `Seen`, `Side` | At most 9,000 crystals as triangles, sorted by depth on the processor. Drawing them with the phone's own 2D functions avoids a second graphics engine | Tested; speed **phone pending** |
@@ -325,15 +351,15 @@ Kotlin and Jetpack Compose, Camera2, the C engine through a thin bridge. "Tested
 
 | Choice | Why it is uncertain |
 |---|---|
-| Halation of our own films: 11% red, 3% green, 1% blue | In the proportions measured around AaronFilm's lamps, then tuned by eye on backlit tree trunks. Wide bright skies glow half as much, or trunks turn orange |
+| Halation of films with a layer against it: 1 to 3 % red | Makers publish nothing. Without that layer 47 % come back (Twilight, measured); Night 500T has 9 %, as in version 0.7 |
 | Near-black in Twilight | Lifted by up to one level of 255, so that shadows keep at least the detail AaronFilm shows |
-| Our own films look more alike than before | The punchy print pulls their greys and hues towards one target. The natural print (punch 0) keeps them further apart |
+| Grain of 35 mm film as the default | Truer than before, but much finer than what you liked at first. The slider brings the old strength back at 280 % |
 | Pressure plate reflects 90% | Chosen so that halos fade smoothly; real plates vary |
-| Dye cloud size: 3 um, 5 um in the blue layer | Typical for fast film, not from a datasheet |
-| Grain of the other film stocks | Scaled from 500T by speed; only 500T has Kodak's measured curve here |
-| Black-and-white grain | 17 at 48 um, the usual figure for a 400-speed film, from memory |
+| Dye clouds of 3 um | The larger of the two published sizes, clusters of 15 um across. Single clouds of 6.5 um are smaller than a pixel |
+| How Fujifilm's grain divides among its layers | One value is published for all; the division follows Kodak's 250D. How strongly Pro 400H's fourth layer acts is an estimate too |
+| Crystals of Mono | Tri-X is an older kind of emulsion; its crystal size is calculated from its speed as for the others. Its grain, curve and sensitivity are published |
 | Kodak's sharpness labels | The datasheet marks red as sharpest and blue as softest. Light meets the blue layer first and the red layer last, and following the labels gave lamps a blue rim, so I treat the two labels as swapped |
-| "Inverse" and "Mono" | AaronFilm's versions of these are paid features and were not measured, so ours are our own design. Redscale was too, until version 0.4 |
+| "Inverse" | AaronFilm's version is a paid feature and was not measured, so ours is our own design: 500T whose layers for red and blue have changed places |
 | Night photos: ISO 125 counts as clean, 1/10 s as the longest time a hand holds still with a stabiliser | Reasonable figures, not measured on your phones. "Frames" in the camera overrides the first |
 | Automatic exposure | Chosen for how it looked on three photos. In the camera it assumes that phones expose RAW 1.2 stops dark |
 | Colours of the microscope | Real silver is black and real dyes are cyan, magenta and yellow. The positive view shows them as the light they stand for |

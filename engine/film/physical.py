@@ -20,24 +20,39 @@ def target(name):
 
 def lab_linear(v): X = v @ punch.XYZ.T / punch.WHITE; f = np.where(X > (6 / 29) ** 3, np.cbrt(np.maximum(X, 1e-9)), X / (3 * (6 / 29) ** 2) + 4 / 29); return np.stack([116 * f[..., 1] - 16, 500 * (f[..., 0] - f[..., 1]), 200 * (f[..., 1] - f[..., 2])], -1)
 
+# ---- grain. The eye averages it, but the print is not linear: grain lifts blacks and dulls colours. So what has to match is the average over the grain, at the size of one pixel of 12 MP
+GRAIN = dict(twilight640=(2.95, 2.95, 2.35), redscale=(4.3, 5.6, 3.2), night500=(1., 1., 1.))      # times the grain of real 35 mm film; Twilight and Redscale as strong as measured in AaronFilm's pictures
+PIX = 8.82; _z = np.random.default_rng(11).standard_normal((9, 3)); _z = np.concatenate([_z, -_z]); _z = _z @ np.linalg.inv(np.linalg.cholesky(_z.T @ _z / len(_z))).T
+def spread(D, dmax=None):
+    """how much one pixel's density varies, per layer: Kodak's measurement through a 48 um hole, scaled to a pixel and blurred by the dye clouds"""
+    o = np.empty_like(D)
+    for c, k in enumerate("rgb"): kd = np.array(st.KOD["D"][k]); kd = np.maximum.accumulate(kd - kd[0]) + 1e-6 * np.arange(len(kd)); u = (3., 3., 5.)[c] / PIX; a = np.exp(-.5 / (u * u + .09)); o[..., c] = np.interp(D[..., c], kd, st.KOD["sigma48"][k]) * np.sqrt(st.A48) / PIX * (1 + 2 * a * a) / (1 + 2 * a) ** 2
+    return o
+
 # ---- the film
 NAMES = ["K%d%d" % (i, j) for i in range(3) for j in range(3)] + ["shift%d" % i for i in range(3)] + ["dye shift%d" % i for i in range(3)] + ["lamp%d" % i for i in range(3)] + ["hard", "glow green"]
 STEP = np.array([.05] * 9 + [2.] * 3 + [2.] * 3 + [.03] * 3 + [.03, .02]); LOW = np.array([.15, 0, 0, 0, .15, 0, 0, 0, .15] + [-40.] * 3 + [-40.] * 3 + [-1.5] * 3 + [.7, .02]); HIGH = np.array([1.2] * 9 + [40.] * 3 + [40.] * 3 + [1.5] * 3 + [1.8, .3])
 class Film:
     """base = (profile, paper, light, mid). turned: absorb, yellow, blue of a film loaded back to front, see maker.turned"""
-    def __init__(s, base, turned=False):
+    def __init__(s, base, turned=False, grain=(0., 0., 0.)):
+        s.grain = np.array(grain, float)
         s.base, s.turned = base, turned; s.p = sp.profile(base[0]); s.print = m.Print(base[1], base[3], s.p["base"]); s.T = sp.planck(base[2]); s.names = NAMES + (["absorb", "yellow", "blue"] if turned else []); s.step = np.r_[STEP, [.05, .1, .05][:3 * turned]]; s.low = np.r_[LOW, [0, .8, 0][:3 * turned]]; s.high = np.r_[HIGH, [2, 3, 2][:3 * turned]]
         d0 = s.p["base"] * 0 + 1; s.start = np.r_[(st.COUPLER * 1.0).ravel(), np.zeros(6), np.zeros(3), 1., .12, [.8, 2, .7][:3 * turned]]; s.lamp0 = s.print.middle - s.print.light(np.full((1, 3), .75), s.p["dye"])[0]
     def parts(s, v):
         K = v[:9].reshape(3, 3); dye = np.stack([m.moved(s.p["dye"][:, c], v[12 + c]) for c in range(3)], 1); L = [dict(like=(s.base[0], c)) for c in range(3)]; r = dict(layers=L, base_of=s.base[0])
         if s.turned: r["turned"] = dict(absorb=v[20], yellow=v[21], blue=v[22])
         S = np.stack([(lambda q: q * m.through(r, c) / q.sum())(m.moved(s.p["sens"][:, c], v[9 + c]) * s.T) for c in range(3)]); return K, S, dye, s.lamp0 + v[15:18], v[18]
+    def seen(s, D, dye, lamp, hard):
+        """Lab of the print of densities D, averaged over the grain"""
+        if not s.grain.any(): return punch.lab(st.encode(st.soft_gamut(s.print.screen(D, dye, lamp, hard))))
+        sd = spread(D) * s.grain; q = (D[None] + _z[:, None] * sd[None]).reshape(-1, 3); return punch.lab(st.encode(st.soft_gamut(s.print.screen(q, dye, lamp, hard))).reshape(len(_z), *D.shape).mean(0))
     def curves(s, v, want):
         """the density of each layer for greys STOPS whose print has the colours `want` (Lab); second result: how far the best print stays away"""
-        K, S, dye, lamp, hard = s.parts(v); D = np.linspace(.0, 1.6, len(STOPS))[:, None] * np.ones(3); f = lambda D: lab_linear(s.print.screen(D, dye, lamp, hard)); e = f(D) - want; h = 1e-3; mu = np.full(len(D), 1e-2)
-        for _ in range(25):
+        K, S, dye, lamp, hard = s.parts(v); D = np.linspace(.0, 1.6, len(STOPS))[:, None] * np.ones(3); plain = lambda D: lab_linear(s.print.screen(D, dye, lamp, hard)); lift = 0.; f = lambda D: plain(D) + lift; e = f(D) - want; h = 1e-3; mu = np.full(len(D), 1e-2)
+        for turn in range(34):
             J = np.stack([(f(D + h * np.eye(3)[i]) - f(D)) / h for i in range(3)], -1); A = np.einsum("nki,nkj->nij", J, J); g = np.einsum("nki,nk->ni", J, e); step = np.linalg.solve(A + (mu * np.trace(A, axis1=1, axis2=2))[:, None, None] * np.eye(3) + 1e-6 * np.eye(3), g[..., None])[..., 0]; N = np.clip(D - np.clip(step, -.3, .3), 0, 3.3); q = f(N) - want; ok = (q ** 2).sum(1) < (e ** 2).sum(1); D[ok], e[ok] = N[ok], q[ok]; mu = np.where(ok, mu / 4, mu * 4)
-            if np.abs(step).max() < 1e-4: break
+            if turn % 8 == 7 and s.grain.any(): lift = s.seen(D, dye, lamp, hard) - punch.lab(st.encode(st.soft_gamut(s.print.screen(D, dye, lamp, hard)))); e = f(D) - want; mu[:] = 1e-2; continue      # what grain does at these densities; a few rounds are enough
+            if np.abs(step).max() < 1e-4 and turn > 26: break
         # Where the print hardly changes any more, almost any density would do. A real layer has a smooth curve: the more the print depends on a density, the closer the curve keeps to it
         J = np.stack([(f(D + h * np.eye(3)[i]) - f(D)) / h for i in range(3)], -1); w = (J ** 2).sum(1); n = len(D); B = np.diff(np.eye(n), 3, axis=0); D = np.stack([np.linalg.solve(np.diag(w[:, i] + 1e-3) + SMOOTH * B.T @ B, w[:, i] * D[:, i] + 1e-3 * D[:, i]) for i in range(3)], 1); D = np.maximum.accumulate(np.clip(D, 0, 3.3)); return D, f(D) - want
     def tables(s, v, want):
@@ -49,22 +64,23 @@ class Film:
         (K, M, dye, lamp, hard), F, B, D, e = s.tables(v, want); E = X @ M.T
         if H is not None: a = st.glow_total(np.array([glow[0], v[19], glow[2]])); E = (E + a * (H @ M.T)) / (1 + a)
         x = np.log10(np.maximum(E, 1e-7)); d = np.stack([np.interp(x[:, c], m.FINE, F[:, c]) for c in range(3)], 1); y = x - d @ K; d = np.stack([np.interp(y[:, c], m.GRID, B[:, c]) for c in range(3)], 1)
-        return punch.lab(st.encode(st.soft_gamut(s.print.screen(d, dye, lamp, hard)))), D, e
+        return s.seen(d, dye, lamp, hard), D, e
 
-def colours(root):
+def colours(root, light):
     """light to compare: ColorChecker at five exposures, greys, and what is in four test photos"""
     import samples, reference as ref; rng = np.random.default_rng(3); C = sp.lab2xyz(sp.CHECKER) / .18; X = [C * 2. ** s for s in (-3, -1.5, 0, 1)] + [sp.D50 * 2. ** STOPS[8:-4:2, None]]; W = [np.ones(len(np.concatenate(X)))]
     for n in ("pixel4a", "galaxys10", "pixel6pro", "church"):
-        try: P = samples.photo(root, n, 300)
-        except Exception as x: print("without", n, x); continue
-        P = P.reshape(-1, 3); a = np.median(P[:, 1]); Y = P / a * .5; q = Y[rng.choice(len(Y), 220, replace=False)]; X.append(q); W.append(np.full(len(q), .8))
+        for mood in (0, 1):      # in neutral light, and as this film sees the scene without any white balance: daylight on tungsten film is very blue, and that is how AaronFilm shows it
+            try: P = samples.photo(root, n, 300, light, mood)
+            except Exception as x: print("without", n, x); break
+            P = P.reshape(-1, 3); a = np.median(P[:, 1]); Y = P / a * .5; q = Y[rng.choice(len(Y), 220, replace=False)]; X.append(q); W.append(np.full(len(q), .8))
     G = sp.D50 * 2. ** rng.uniform(-5, 0, (150, 1)); X.append(G); W.append(np.full(150, 1.)); X = np.maximum(np.concatenate(X), 1e-6); H = X.copy(); H[-150:] = sp.D50 * 2. ** rng.uniform(0, 4, (150, 1)) * rng.uniform(.05, .6, (150, 1)); return X, H, np.concatenate(W)      # last: dark places beside bright ones, lit by the glow
 ULTRA, PREMIER, PRINT = "kodak_ultra_endura", "kodak_2393", "kodak_2383"      # real papers, used exactly as they are: hard photo paper, hard and normal cinema print film
 BASES = {"twilight640": [("kodak_vision3_500t", ULTRA, 3200, .17), ("kodak_vision3_500t", PREMIER, 3200, .12), ("kodak_vision3_500t", PRINT, 3200, .12)], "night500": [("kodak_vision3_500t", ULTRA, 3200, .17), ("kodak_vision3_500t", PREMIER, 3200, .12), ("kodak_vision3_500t", PRINT, 3200, .12)], "redscale": [("kodak_portra_400", PRINT, 5500, .12), ("kodak_portra_400", ULTRA, 5500, .17), ("kodak_gold_200", PRINT, 5500, .12)]}
 def fit(name, root, seconds=45, bases=None):
-    see = target(name); X, H, W = colours(root); glow = GLOW[name]; goal = see(X, H); greys = see(sp.D50 * 2. ** STOPS[:, None]); best = None
+    see = target(name); X, H, W = colours(root, (bases or BASES[name])[0][2]); glow = GLOW[name]; goal = see(X, H); greys = see(sp.D50 * 2. ** STOPS[:, None]); best = None
     for base in bases or BASES[name]:
-        F = Film(base, name == "redscale"); old = json.load(open(FILE)).get(name) if os.path.exists(FILE) else None; v = np.array(old["v"]) if old and tuple(old["base"]) == tuple(base) and len(old["v"]) == len(F.start) else F.start.copy()      # goes on from the last result
+        F = Film(base, name == "redscale", GRAIN[name]); old = json.load(open(FILE)).get(name) if os.path.exists(FILE) else None; v = np.array(old["v"]) if old and tuple(old["base"]) == tuple(base) and len(old["v"]) == len(F.start) else F.start.copy()      # goes on from the last result
         v = np.clip(v, F.low, F.high); lock = np.zeros(len(v), bool); lock[18] = True      # the paper is taken as it is
         if name == "night500": lock[9:15] = lock[19] = True; v[19] = glow[1]      # its layers and dyes are those of the real film; only development, paper and lamp are not
         def res(v):

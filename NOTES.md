@@ -1,6 +1,14 @@
 # Working notes (for whoever continues this)
 
-**State, 30 December 2026, 0.7** (versionCode 8). Built and tested on the PC only (61 app tests, 33 engine checks, no lint errors); it has run on no phone yet. Went to the user in the chat as release/KamcigFilm-0.7.apk. The S23 Ultra has 0.6.1 installed.
+**State, 30 December 2026, 0.8** (versionCode 9). On the PC everything passes: 70 app tests, 36 engine checks, no lint errors. Final engine proven on the S23 Ultra (18 of 18 pictures). The app was tried there one build earlier (film made, saved, used, changed, deleted; HDR TIFF; night photos with four lenses); viewfinder speed with a four-layer film and the film creator of the final build are still to be seen, because the user was using the phone. The release build is installed there. Never run on: S22, S24 Ultra.
+
+**New in 0.8:** films made of physical properties, and a film creator.
+- **Where a film comes from:** `film/films.py` says what each film is, `film/physical.py` solves Twilight, Redscale and Night 500T (results in physical.json, `physical.py fit <film>` goes on from there), `film/library.py` writes assets/library.bin, `build/makefilm.exe assets/library.bin assets/stocks` makes the ten film files. After a change of any of these: library.py, makefilm, `checktest assets write`, `tests/all.sh reference`. `film/maker.py` is the exact model, `host/maker.h` the same in C, also used by the app.
+- Film files are version 7 for these, 6 for the five set aside and "No film" (still made by build_assets.py; must stay byte-identical).
+- **Four to six layers** run as a second group (`film_second`, `Params` par2) and end in printn.comp. The phone was 7 times slower than expected there: always measure new shader work on the phone.
+- **App:** Recipe.kt (`At` = places in the list of numbers, must match the enums in maker.h and `numbers` in library.py; `Cabinet` = the user's films in files/films), ui/Maker.kt. Film ids "own-..." are calculated from the content. "night500@7" marks a finished picture made with the film of version 0.7.
+- **The user's decisions:** no post-processing; punch from hard paper; normal paper for Pro 400H, C200, Mono; Portra, Gold and Ektar set aside; every setting researched (film_physics.txt has sources and remaining estimates). Asked at the end of the session: is the measured grain enough, or should the bold one (280 %) be the default again?
+- Comparison sheets must let through a quarter of the light's colour (`samples.photo(film=...)`), or tungsten films look too warm.
 
 **New in 0.7**, after the user sent a screenshot from a Galaxy S24 Ultra ("shows artifacts"), reported that a second look overwrote the first picture, and said that the app is meant for any phone:
 - **S24 Ultra:** its graphics chip reads textures wrong. Evidence and simulation in results/evidence/any_phone.txt. Every shader with tables exists twice, with textures and with ordinary memory (names ending in t, `TABLE2`/`TABLE3` in common.glsl). `studio_check` tries four ways and keeps the first that is right (files/engine/verdict: 32, 16, 132, 132-116; +100 = without textures). Textures come first only on chips where they were seen to work (`proven` in vk.h). **Not proven on a real S24 Ultra**: ask for a screenshot and the phone report (Settings).
@@ -81,7 +89,9 @@
 - When shaders/params.glsl changes, change `Params` in host/film.h and `params()` in film/pack.py as well. REACH and PAIRS there must match RING and PAIRS in film.h.
 - Never read back from MEM_UPLOAD or MEM_GPU memory on the processor (a hundred times slower): calculate in ordinary memory, then copy.
 - `filmcli assets photo.dng -` reads many pictures from its input (`out.jpg film key=value ...`) and loads the photo only once; use it for sheets.
-- The film files are format 6 since the filters (two-colour matrices and the plastic's table at the end). RAINBOW in film.h, DELAY/STEPS in optics.py and filter.comp must match.
+- `R` is Android's resource class in com.kamcig.film; Kotlin also rejects code after a local `fun x() = ...;` on the same line.
+- check_phone.sh once compared pictures of the day before, because fetching new ones had failed silently. Tests delete old results first now.
+- The film files set aside are format 6 since the filters (two-colour matrices and the plastic's table at the end). RAINBOW in film.h, DELAY/STEPS in optics.py and filter.comp must match.
 - build.sh ends without copying anything if one program does not compile; look at its exit code before trusting a test (`bash build.sh > build/build.log 2>&1; echo $?`).
 - **While the user is in VR (vrserver.exe) nothing heavy may run here**, neither on the graphics chip nor on the processor; memory is nearly full then as well.
 - Do not run two GPU tests at once: they share engine/build/run and overwrite each other.

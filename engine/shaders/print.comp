@@ -54,6 +54,12 @@ void main() {
     }
     if (TEST == 1) { px[idx * 4] = floatBitsToUint(d.x); px[idx * 4 + 1] = floatBitsToUint(d.y); px[idx * 4 + 2] = floatBitsToUint(d.z); return; }
     vec3 t = clamp((d + scanShift.xyz - look.x) * look.y, 0.0, 1.0) * (1.0 - 1.0 / look.z) + 0.5 / look.z;
+    if (gone.y > 0.0 && grain.y > 0.0) {      // Grain lifts blacks and dulls colours, because the print is not linear. A small picture has little grain left, but must have the same colours as the
+        // finished photo: so it shows the average of four prints whose densities lie as far apart as the grain that is missing
+        vec3 s = gone.xyz * row(place(p), 2.0) * look.y * (1.0 - 1.0 / look.z), h = vec3(1.0, 1.0, 0.5), c = vec3(0);
+        for (int i = 0; i < 4; ++i) { vec3 q = clamp(t + s * vec3((i & 1) * 2 - 1, (i & 2) - 1, ((i ^ (i >> 1)) & 1) * 2 - 1), vec3(0.5 / look.z), vec3(1.0 - 0.5 / look.z)); c += 0.25 * mix(lookupAt(q * h).xyz, lookupAt(q * h + vec3(0, 0, 0.5)).xyz, grain.w); }
+        float r = (float(pcg4d(uvec4(p, size.w, 5u)).x >> 8u) + 0.5) / 16777216.0 - 0.5; uvec3 q = uvec3(clamp(c * 255.0 + 0.5 + r, 0.0, 255.0)); if (TEST == 0) { px[idx] = q.x | q.y << 8 | q.z << 16 | 0xff000000u; return; }
+    }
     // the table holds two prints one behind the other: natural in the front half, punchy in the back half
     vec3 h = vec3(1.0, 1.0, 0.5), c = mix(lookupAt(t * h).xyz, lookupAt(t * h + vec3(0, 0, 0.5)).xyz, grain.w); if (TEST == 2) { fine_[idx] = f16vec4(c, log2(dot(BRIGHT, vec3(film[idx].xyz)))); return; } float r = (float(pcg4d(uvec4(p, size.w, 5u)).x >> 8u) + 0.5) / 16777216.0 - 0.5;
     uvec3 q = uvec3(clamp(c * 255.0 + 0.5 + r, 0.0, 255.0)); px[idx] = q.x | q.y << 8 | q.z << 16 | 0xff000000u;
