@@ -1,6 +1,6 @@
 # Working notes (for whoever continues this)
 
-**State, 30 December 2026, 0.9** (versionCode 10). On the PC everything passes: 73 app tests, 36 engine checks, no lint errors. The engine is proven on the S23 Ultra (21 of 21 pictures, the two new films included). The app 0.9 itself has not run on a phone yet: the S23 Ultra was in use, and 0.8 is installed there. Still to be seen on a phone: the two new films in the viewfinder, viewfinder speed with a four-layer film, the film creator of the final build. Never run on: S24 Ultra. The S22 has only run builds before 0.6.1.
+**State, 30 December 2026, 0.9** (versionCode 10). On the PC everything passes: 73 app tests, 36 engine checks, no lint errors. The engine is proven on the S23 Ultra (21 of 21 pictures, the two new films included). 0.9 is installed on the S23 Ultra, but the app has not been opened or tried there yet, because the user was using the phone. Still to be seen on a phone: the two new films in the viewfinder, viewfinder speed with a four-layer film, the film creator of the final build. Never run on: S24 Ultra. The S22 has only run builds before 0.6.1.
 
 **New in 0.9:** Angels 500T and Angels Mono, after the film "Fallen Angels" (results/evidence/angels.txt has sources, estimates and what was matched to frames).
 - `data/films.json` holds Fujicolor F-500, read from Fujifilm's data sheet; `neon` in film/films.py makes neon light the film's neutral and sets the print's filter; `tinted` in film.h keeps the green of neon light (switch "Green tint" in the film creator, bit 2 of `At.PLAIN`).
