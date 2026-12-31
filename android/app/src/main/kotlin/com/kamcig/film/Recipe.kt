@@ -12,7 +12,7 @@ import kotlin.math.pow
 /** Places in the list of numbers that makes up a film, as in engine/host/maker.h. */
 object At {
     const val LAYERS = 0; const val PAPER0 = 1; const val PAPER1 = 2; const val LIGHT = 3; const val MID0 = 4; const val MID1 = 5; const val BASE_UM = 6; const val PLATE = 7; const val WIDTH = 8; const val LAMP_SET = 9; const val LAMP = 10
-    const val TURNED = 13; const val ABSORB = 14; const val YELLOW = 15; const val BLUE = 16; const val BASE = 17; const val GRAIN = 18; const val PUNCH = 19; const val AUTO = 20; const val REBUILD = 21; const val PLAIN = 24; const val MOOD = 25; const val LAMP_MID = 26; const val HEAD = 32
+    const val TURNED = 13; const val ABSORB = 14; const val YELLOW = 15; const val BLUE = 16; const val BASE = 17; const val GRAIN = 18; const val PUNCH = 19; const val AUTO = 20; const val REBUILD = 21; const val PLAIN = 24; const val MOOD = 25; const val LAMP_MID = 26; const val PRINTED = 27; const val PRINTED_MID = 28; const val HEAD = 32
     const val SENS = 0; const val PEAK = 1; const val WIDE = 2; const val SHIFT = 3; const val CURVE = 4; const val SPEED = 5; const val CONTRAST = 6; const val DENSITY = 7; const val DYE = 8; const val DYE_PEAK = 9; const val DYE_WIDE = 10; const val DYE_SHIFT = 11; const val DYE_AMOUNT = 12
     const val GRAINS = 13; const val CRYSTAL = 14; const val CRYSTAL0 = 15; const val COVERAGE = 16; const val SPREAD = 17; const val CLOUD = 18; const val CORE = 19; const val TAIL = 20; const val TAIL_SHARE = 21; const val HALATION = 22; const val LAYER = 32
     const val MOST = 6; const val COUPLE = HEAD + MOST * LAYER; const val SIZE = COUPLE + MOST * MOST
@@ -41,6 +41,9 @@ class Recipe(private val v: FloatArray) {
     /** How strongly layer [from] holds back layer [to] while the film develops. */
     fun holds(from: Int, to: Int) = v[At.COUPLE + from * At.MOST + to]
     fun numbers() = v.copyOf()
+    /** The same film for the scanner: it takes the place of both papers, and the engine is told which paper it was, because a coloured print passes its tint on. Black-and-white paper makes a black-and-white scan. */
+    fun scanned(p: Parts): Recipe { val was = p.paper.getOrElse(v[At.PAPER0].toInt()) { "" }; val s = if (was.startsWith("ilford")) "scanner_mono" else "scanner"
+        return change { it[At.PRINTED] = v[At.PAPER0] + 1; it[At.PRINTED_MID] = v[At.MID0]; it[At.PAPER0] = p.paper.indexOf(s).toFloat(); it[At.PAPER1] = p.paper.indexOf("${s}_hard").toFloat(); it[At.MID0] = GREY; it[At.MID1] = GREY } }
     private inline fun change(what: (FloatArray) -> Unit) = Recipe(v.copyOf().also(what))
     fun with(i: Int, x: Float) = change { it[i] = x }
     fun with(layer: Int, i: Int, x: Float) = change { it[At.HEAD + layer * At.LAYER + i] = x }
@@ -63,6 +66,8 @@ class Recipe(private val v: FloatArray) {
             val o = j.optJSONObject("parts") ?: return null; for ((at, list) in slots(v[At.LAYERS].toInt())) { val i = list(p).indexOf(o.optString("$at")); if (i < 0) return null; v[at] = i.toFloat() }; return Recipe(v) }
         /** Nominal speed of a film whose crystals and settings were changed: how many stops its fastest layer has gained. */
         fun faster(r: Recipe) = (0 until r.layers).maxOf { r.of(it, At.SPEED) + 2 * log2(r.of(it, At.CRYSTAL) / r.of(it, At.CRYSTAL0)) }
+        /** Brightness of middle grey in a scan. */
+        const val GREY = .184f
         fun notch(x: Float, step: Int) = 2f.pow(step / 8f) * x
     }
 }
@@ -100,7 +105,17 @@ object Cabinet {
     @Synchronized fun remove(id: String) { Films.mine(Films.own.filter { it.id != id }, emptyList()); store() }
     private fun store() { val part = File(folder, "shelf.part"); part.writeText(JSONArray(Films.own.map { it.id }).toString()); replace(part, shelf) }
     /** Makes the engine's file for one of your films if it is not there: after an update of the app, or for a draft. */
-    @Synchronized fun ensure(id: String) { if (!id.startsWith(OWN)) return; val f = File(folder, "$id.film"); if (f.exists()) return; val r = recipes[id] ?: throw IllegalArgumentException("This film is not on this phone any more"); val name = Films[id].takeIf { it.id == id }?.name ?: "Draft"
+    @Synchronized fun ensure(id: String) { if (!id.startsWith(OWN) || File(folder, "$id.film").exists()) return; make(id, recipes[id] ?: throw IllegalArgumentException("This film is not on this phone any more"), Films[id].takeIf { it.id == id }?.name ?: "Draft") }
+    /** Slides are never printed, so there is nothing to scan instead. Twilight, Redscale and copies of them have curves made for one print; scanned they turn purple and lime. */
+    fun scannable(id: String): Boolean { val r = recipe(id) ?: return false; val paper = parts.paper.getOrElse(r[At.PAPER0].toInt()) { "" }; return !paper.startsWith("slide") && !paper.startsWith("scanner") && r[At.TURNED] == 0f && r[At.PLAIN].toInt() and 1 == 0 }
+    fun tinted(id: String) = (recipe(id)?.get(At.PLAIN)?.toInt() ?: 0) and 2 != 0
+    /** The engine's name for the film of a look, whose file is there afterwards. A scan has a file of its own, made on this phone when it is first needed. The engine takes names of up to 23 letters. */
+    @Synchronized fun stock(look: Look): String {
+        if (!look.scanned || !scannable(look.film)) { ensure(look.film); return look.film }
+        val id = scanName(look.film); if (!File(folder, "$id.film").exists()) make(id, recipe(look.film)!!.scanned(parts), Films[look.film].name); return id
+    }
+    internal fun scanName(id: String) = "${OWN}s${id.removePrefix(OWN)}"
+    private fun make(id: String, r: Recipe, name: String) { val f = File(folder, "$id.film")
         require(Native.makeFilm(engine() + "/library.bin", r.numbers(), name, f.path)) { "No film can be made of these numbers" } }
     /** Throws away what nobody needs: engine files of drafts, and states that are neither on the shelf nor in [used]. */
     @Synchronized fun tidy(used: Set<String>) { val keep = used + Films.own.map { it.id }; folder.listFiles().orEmpty().forEach { f -> if (f.name.startsWith(OWN) && f.nameWithoutExtension !in keep) { f.delete(); recipes.remove(f.nameWithoutExtension) } } }

@@ -105,7 +105,7 @@ class CameraBox(private val app: KamcigApp) {
     var tilt = 0                                                        // how the phone is held: 0, 90, 180 or 270 degrees clockwise
     var place: Location? = null
     /** The film in the camera, with the choices that belong to it. */
-    var look by mutableStateOf(Films[app.settings.film].look.copy(format = app.settings.format))
+    var look by mutableStateOf(Films[app.settings.film].look.asScan(app.settings.scan).copy(format = app.settings.format))
     val longest get() = lens?.longest(samsung) ?: 0L
 
     private var device: CameraDevice? = null; private var session: CameraCaptureSession? = null; private var reader: ImageReader? = null; private var wanted = false
@@ -219,7 +219,7 @@ class CameraBox(private val app: KamcigApp) {
         val aids = (if (app.settings.zebra) 1 else 0) or (if (app.settings.peaking && c.focus != null) 2 else 0); val at = spot; val part = when { at != null -> floatArrayOf(at.x - .06f, at.y - .08f, .12f, .16f); c.metering == Metering.CENTRE -> floatArrayOf(.32f, .32f, .36f, -.36f); c.metering == Metering.SPOT -> floatArrayOf(.44f, .44f, .12f, .12f); else -> FloatArray(4) }
         val map = if (l.corrected) null else r[RS.STATISTICS_LENS_SHADING_CORRECTION_MAP]; val shading = map?.let { FloatArray(it.gainFactorCount).also { f -> it.copyGainFactors(f, 0) } }
         val facts = frame(l, r, iso, time); if (seen++ in intArrayOf(0, 40)) Log.i("Camera", "frame $seen gains ${r[RS.COLOR_CORRECTION_GAINS]} awb ${r[RS.CONTROL_AWB_STATE]} ae ${r[RS.CONTROL_AE_STATE]} boost ${r[RS.CONTROL_POST_RAW_SENSITIVITY_BOOST]} iso $iso lens ${l.id} of ${l.open}: ${l.size}, stride ${plane.rowStride}, colours ${l.ints.toList()}, neutral ${facts.take(3)}, black ${facts.slice(3..6)}, white ${facts[7]}, noise ${facts.slice(8..13)}, shading ${map?.columnCount} x ${map?.rowCount}, longest ${l.longest(samsung) / 1e9} s, by hand ${l.still / 1e6} ms, real ISO up to ${l.realIso}, light ${l.grasp}, pictures per second ${l.rates} of ${l.c[android.hardware.camera2.CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES]?.toList()}")
-        val from = System.nanoTime(); app.quick.camera { e -> com.kamcig.film.Cabinet.ensure(look.film); if (told != e) { Native.lens(e, l.ints, l.matrices, android.os.Build.MODEL, l.focal); told = e }; Native.frame(e, plane.buffer, plane.rowStride, facts, shading, map?.columnCount ?: 0, map?.rowCount ?: 0, bin, window, part, how.film, how.array(meter = meter), b, aids, PEAK, out) }
+        val from = System.nanoTime(); app.quick.camera { e -> val stock = com.kamcig.film.Cabinet.stock(how); if (told != e) { Native.lens(e, l.ints, l.matrices, android.os.Build.MODEL, l.focal); told = e }; Native.frame(e, plane.buffer, plane.rowStride, facts, shading, map?.columnCount ?: 0, map?.rowCount ?: 0, bin, window, part, stock, how.array(meter = meter), b, aids, PEAK, out) }
         spent += System.nanoTime() - from; if (seen % 100 == 0) { val now = System.nanoTime(); Log.i("Camera", "preview: ${spent / 100 / 100_000 / 10f} ms per picture, ${1000_000_000_000L / (now - since) / 10f} pictures per second"); spent = 0; since = now }
         if (seen == 4 && r.neutral() == null && l.small != null && shy.add(l.id)) handler.post { if (lens === l && wanted) { shut(); open(l) } }
         r[RS.STATISTICS_SCENE_FLICKER]?.let { flash = if (it == CM.STATISTICS_SCENE_FLICKER_60HZ) MAINS_60 else MAINS_50 }

@@ -18,13 +18,20 @@ data class Look(
     val filter: Filter = Filter.NONE, val turn: Float = 0f, val body: Float = 1f, val amount: Float = 1f, val moveX: Float = 0f, val moveY: Float = 0f, val where: Where = Where.SKY,
     /** Which state of the painting belongs to this look, see [Brush]. 0 = nothing painted. */
     val brush: Int = 0,
+    /** The negative is scanned instead of printed on paper. */
+    val scanned: Boolean = false,
 ) {
     /** In the order `look_of` in cpp/filmjni.c reads it. */
     fun array(quality: Int = 92, seed: Int = 1, meter: Float? = null) = floatArrayOf(exposure + pull, scan - pull, kelvin, mood, grain, punch, halation, clean, if (!auto) 0f else if (meter == null) 1f else 2f, if (rebuild) 1f else 0f, quality.toFloat(), seed.toFloat(), meter ?: 0f,
         filter.ordinal.toFloat(), turn, body, amount, moveX, moveY, where.ordinal.toFloat())
 
     /** Another film brings its own character; what you decided about the photo itself stays. */
-    fun on(film: Film) = film.look.copy(exposure = exposure, scan = scan, clean = clean, format = format, pull = pull, filter = filter, turn = turn, body = body, amount = amount, moveX = moveX, moveY = moveY, where = where, brush = brush)
+    fun on(film: Film) = film.look.asScan(scanned).copy(exposure = exposure, scan = scan, clean = clean, format = format, pull = pull, filter = filter, turn = turn, body = body, amount = amount, moveX = moveX, moveY = moveY, where = where, brush = brush)
+
+    /** Scan or paper. The scan starts without extra punch and lets less of a lamp's colour through, or warm light turns lemon yellow; films made for neon light keep theirs. Films that cannot be scanned stay on paper. */
+    fun asScan(yes: Boolean): Look { val own = Films[film].look; return if (yes == scanned || yes && !Cabinet.scannable(film)) this else if (yes) copy(scanned = true, punch = 0f, mood = if (Cabinet.tinted(film)) own.mood else minOf(own.mood, .1f)) else copy(scanned = false, punch = own.punch, mood = own.mood) }
+    /** Where the settings of this look start. */
+    val start get() = Films[film].look.asScan(scanned)
 
     /** Another filter starts at its own settings; where it works and what you painted stay. */
     fun behind(f: Filter) = if (f == filter) this else copy(filter = f, turn = 0f, body = f.body, amount = 1f, moveX = 0f, moveY = 0f)
@@ -33,7 +40,7 @@ data class Look(
 
     fun json(): JSONObject = JSONObject().put("film", film).put("exposure", exposure).put("scan", scan).put("kelvin", kelvin).put("mood", mood).put("grain", grain).put("punch", punch)
         .put("halation", halation).put("clean", clean).put("auto", auto).put("rebuild", rebuild).put("format", format.name).put("pull", pull)
-        .put("filter", filter.name).put("turn", turn).put("body", body).put("amount", amount).put("moveX", moveX).put("moveY", moveY).put("where", where.name).put("brush", brush).put("made", MADE)
+        .put("filter", filter.name).put("turn", turn).put("body", body).put("amount", amount).put("moveX", moveX).put("moveY", moveY).put("where", where.name).put("brush", brush).put("scanned", scanned).put("made", MADE)
 
     companion object {
         /** Which generation of films a stored look was made for: 8 = made of physical properties. */
@@ -49,7 +56,7 @@ data class Look(
             val base = Films[j.optString("film")].look; fun f(k: String, d: Float) = j.optDouble(k, d.toDouble()).toFloat().let { if (it.isFinite()) it else d }
             return Look(j.optString("film").takeIf { it.startsWith(Cabinet.OWN) || it.endsWith("@7") } ?: base.film, f("exposure", 0f), f("scan", 0f), f("kelvin", base.kelvin), f("mood", base.mood), f("grain", base.grain), f("punch", base.punch), f("halation", 1f), f("clean", 1f),
                 j.optBoolean("auto", base.auto), j.optBoolean("rebuild", base.rebuild), Format.entries.firstOrNull { it.name == j.optString("format") } ?: Format.FULL, j.optInt("pull").coerceIn(0, 3),
-                Filter.entries.firstOrNull { it.name == j.optString("filter") } ?: Filter.NONE, f("turn", 0f), f("body", 1f), f("amount", 1f), f("moveX", 0f), f("moveY", 0f), Where.entries.firstOrNull { it.name == j.optString("where") } ?: Where.SKY, j.optInt("brush"))
+                Filter.entries.firstOrNull { it.name == j.optString("filter") } ?: Filter.NONE, f("turn", 0f), f("body", 1f), f("amount", 1f), f("moveX", 0f), f("moveY", 0f), Where.entries.firstOrNull { it.name == j.optString("where") } ?: Where.SKY, j.optInt("brush"), j.optBoolean("scanned"))
         }
     }
 }

@@ -88,7 +88,7 @@ import kotlinx.coroutines.withContext
             MainKey("Save ${picked.size}") { room.develop(photos.filter { it.id in picked }.reversed().map { it.id }); picked = emptySet() }
             app.copied?.let { c -> SideKey("Paste look") { picked.forEach { id -> app.library.change(id) { it.copy(look = c.copy(exposure = it.look.exposure, brush = it.look.brush), version = it.version + 1) } }; app.thumbs(picked); say("Look pasted onto ${picked.size}"); picked = emptySet() } }
             if (picked.size == 1) SideKey("Copy look") { app.copied = app.library[picked.first()]?.look; picked = emptySet(); say("Look copied") }
-            SideKey("Share") { onShare(picked.toList()) }; SideKey("HDR TIFF") { room.export(photos.filter { it.id in picked }.reversed().map { it.id }, say); picked = emptySet() }; if (left > 0) SideKey("Take off queue") { room.withdraw(picked); picked = emptySet() }; SideKey("Delete") { sure = true }
+            SideKey("Share") { onShare(picked.toList()) }; SideKey("HDR TIFF") { room.export(photos.filter { it.id in picked }.reversed().map { it.id }, say); picked = emptySet() }; SideKey("DNG") { room.originals(photos.filter { it.id in picked }.reversed().map { it.id }, say); picked = emptySet() }; if (left > 0) SideKey("Take off queue") { room.withdraw(picked); picked = emptySet() }; SideKey("Delete") { sure = true }
         } else if (photos.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(16.dp, 8.dp), Arrangement.Center) { MainKey("Camera", onClick = onCamera) }
     }
 }

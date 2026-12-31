@@ -140,7 +140,7 @@ class Desk(private val app: KamcigApp, val id: String) {
 
 /** One adjustable setting, described by its notches. */
 private class Dial(val name: String, val count: Int, val home: (Look) -> Int, val at: (Look) -> Int, val put: (Look, Int) -> Look, val text: (Look) -> String, val every: Int = 5)
-private fun percent(name: String, last: Int, step: Int, base: (Film) -> Float, get: (Look) -> Float, put: (Look, Float) -> Look) = Dial(name, last / step + 1, { (100 * get(Films[it.film].look) / base(Films[it.film]) / step).roundToInt() }, { (100 * get(it) / base(Films[it.film]) / step).roundToInt().coerceIn(0, last / step) }, { l, i -> put(l, i * step / 100f * base(Films[l.film])) }, { "${(100 * get(it) / base(Films[it.film])).roundToInt()}%" })
+private fun percent(name: String, last: Int, step: Int, base: (Film) -> Float, get: (Look) -> Float, put: (Look, Float) -> Look) = Dial(name, last / step + 1, { (100 * get(it.start) / base(Films[it.film]) / step).roundToInt() }, { (100 * get(it) / base(Films[it.film]) / step).roundToInt().coerceIn(0, last / step) }, { l, i -> put(l, i * step / 100f * base(Films[l.film])) }, { "${(100 * get(it) / base(Films[it.film])).roundToInt()}%" })
 private fun stops(v: Float) = if (v == 0f) "0" else "%+.1f".format(v)
 private val KELVIN = listOf(0) + (2000..10000 step 100)
 private val dials = listOf(
@@ -158,7 +158,7 @@ private val STRENGTH = Dial("Strength", 31, { 20 }, { (it.amount * 20).roundToIn
 private val THICKNESS = Dial("Thickness", 49, { 18 }, { ((it.body - .1f) * 20).roundToInt().coerceIn(0, 48) }, { l, i -> l.copy(body = .1f + i / 20f) }, { "${(it.body * 100).roundToInt()}%" }, 10)
 private val TINT = Dial("Tint", 21, { 6 }, { (it.body * 20).roundToInt().coerceIn(0, 20) }, { l, i -> l.copy(body = i / 20f) }, { "${(it.body * 100).roundToInt()}%" }, 10)
 private fun dialsOf(f: Filter) = when { f == Filter.NONE -> emptyList(); f.plastic -> listOf(ANGLE, THICKNESS, STRENGTH); f.colours -> listOf(ANGLE, TINT, STRENGTH); else -> listOf(ANGLE, STRENGTH) }
-private val help = mapOf("Exposure" to "More or less light on the film", "Print" to "Brightness of the print, grain stays the same", "Light" to "The light that looks neutral", "Mood" to "How much of the light's own colour stays when Light is on Auto", "Punch" to "0% soft print paper, 100% hard paper: deeper blacks, richer colour", "Grain" to "100% is this film's own grain", "Glow" to "Red glow around bright lights", "Noise filter" to "Removes the sensor's noise, not the film grain",
+private val help = mapOf("Exposure" to "More or less light on the film", "Print" to "Brightness of the print, grain stays the same", "Light" to "The light that looks neutral", "Mood" to "How much of the light's own colour stays when Light is on Auto", "Punch" to "0% soft paper or normal scan, 100% hard: deeper blacks, richer colour", "Grain" to "100% is this film's own grain", "Glow" to "Red glow around bright lights", "Noise filter" to "Removes the sensor's noise, not the film grain",
     "Turn" to "Turns the filter on the lens", "Thickness" to "Thicker plastic moves on through the colours", "Tint" to "How much of the filter's own colour stays in the whole picture", "Strength" to "100% is like a real filter on a clear day")
 
 @Composable fun Editor(app: KamcigApp, id: String, onBack: () -> Unit, onShare: (String, Boolean) -> Unit, say: (String) -> Unit, onMicroscope: (String) -> Unit = {}, onFilms: () -> Unit = {}, onMake: () -> Unit = {}) {
@@ -171,7 +171,7 @@ private val help = mapOf("Exposure" to "More or less light on the film", "Print"
     Column(Modifier.fillMaxSize().background(Ink.paper).statusBarsPadding().navigationBarsPadding()) {
         Bar {
             IconKey(Icons.AutoMirrored.Filled.ArrowBack, "Back", onClick = onBack)
-            Column(Modifier.weight(1f).padding(horizontal = 4.dp)) { Text(Films[desk.look.film].name, Type.head, lines = 1); Text(photo.info.ifEmpty { photo.name }, Type.small, lines = 1) }
+            Column(Modifier.weight(1f).padding(horizontal = 4.dp)) { Text(Films[desk.look.film].name + if (desk.look.scanned) ", scanned" else "", Type.head, lines = 1); Text(photo.info.ifEmpty { photo.name }, Type.small, lines = 1) }
             IconKey(UndoIcon, "Undo", enabled = desk.undoable > 0) { desk.undo() }
             IconKey(Icons.Filled.Share, "Share") { onShare(id, false) }
             IconKey(Icons.Filled.MoreVert, "More") { menu = true }
@@ -197,6 +197,7 @@ private val help = mapOf("Exposure" to "More or less light on the film", "Print"
             }
             if (desk.look.moveX != 0f || desk.look.moveY != 0f) ValueKey("Pattern", "Centre", false) { desk.set(desk.look.copy(moveX = 0f, moveY = 0f)) }
         } else Row(Modifier.horizontalScroll(rememberScrollState()).height(56.dp).padding(horizontal = 8.dp)) {
+            ValueKey("Scan", if (desk.look.scanned) "On" else "Off", false, changed = desk.look.scanned, enabled = com.kamcig.film.Cabinet.scannable(desk.look.film)) { desk.set(desk.look.asScan(!desk.look.scanned)); say(if (desk.look.scanned) "The negative is scanned: softer contrast, open shadows, fresher colour" else "Printed on this film's own paper") }
             dials.forEachIndexed { i, x -> ValueKey(x.name, x.text(desk.look), i == dial, changed = x.at(desk.look) != x.home(desk.look), enabled = x.name != "Mood" || desk.look.kelvin == 0f) { dial = i } }
             ValueKey("Pull", if (desk.look.pull == 0) "Off" else "−${desk.look.pull}", false, changed = desk.look.pull != 0) { desk.set(desk.look.copy(pull = (desk.look.pull + 1) % 4)); say(if (desk.look.pull == 0) "Film as usual" else "${desk.look.pull} stops more light, darker print: finer grain, softer highlights") }
             ValueKey("Metering", if (desk.look.auto) "Auto" else "As shot", false, changed = desk.look.auto != Films[desk.look.film].look.auto) { desk.set(desk.look.copy(auto = !desk.look.auto)) }
@@ -225,6 +226,7 @@ private val help = mapOf("Exposure" to "More or less light on the film", "Print"
         if (saved) row("Replace the last saved picture") { desk.keep(); app.scope.launch { app.library[desk.id]?.let { p -> runCatching { app.darkroom.save(p, over = true) }.fold({ uri -> app.library.change(p.id) { it.printed(uri.toString(), p.look) }; say("The last picture was replaced") }, { say("Not saved: ${it.message}") }) } } }
         if ((com.kamcig.film.Cabinet.recipe(desk.look.film)?.layers ?: 3) <= 3) row("Grain microscope", scope)
         if (app.settings.clips && desk.look.filter != Filter.NONE) row("Save as clip") { desk.keep(); app.darkroom.film(desk.id, say) }
+        row("Save the original as DNG") { app.darkroom.originals(listOf(desk.id), say) }
         row("Export as 32-bit HDR TIFF") { desk.keep(); app.darkroom.export(listOf(desk.id), say) }
         app.library[desk.id]?.saved?.let { row("Open in gallery") { open(it) } }
         row("Share the original DNG", shareOriginal)

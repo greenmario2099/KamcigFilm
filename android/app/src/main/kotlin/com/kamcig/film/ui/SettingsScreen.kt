@@ -19,6 +19,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Share
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -109,7 +110,7 @@ import kotlinx.coroutines.withContext
 @Composable internal fun ShareKeys(onPick: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth().background(Ink.raised).padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(10.dp)) { SideKey("Copy as text") { onPick(false) }; SideKey("Share as file") { onPick(true) } }
 
 /** Which films the pickers offer. Hiding one changes nothing about photos taken with it. */
-@Composable fun FilmsScreen(app: KamcigApp, onShare: (String, Recipe, Boolean) -> Unit, onPaste: (String) -> Unit, onOpen: (List<android.net.Uri>) -> Unit, onBack: () -> Unit) = Column(Modifier.fillMaxSize().background(Ink.paper).statusBarsPadding().navigationBarsPadding()) {
+@Composable fun FilmsScreen(app: KamcigApp, onShare: (String, Recipe, Boolean) -> Unit, onPaste: (String) -> Unit, onOpen: (List<android.net.Uri>) -> Unit, onEdit: (String) -> Unit = {}, onBack: () -> Unit) = Column(Modifier.fillMaxSize().background(Ink.paper).statusBarsPadding().navigationBarsPadding()) {
     val context = LocalContext.current; val file = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) onOpen(it) }; var sharing by remember { mutableStateOf<String?>(null) }
     val s = app.settings; Bar { IconKey(Icons.AutoMirrored.Filled.ArrowBack, "Back", onClick = onBack); Text("Films", Type.title, Modifier.weight(1f)); SideKey("Show all", Modifier.padding(end = 12.dp), enabled = s.hidden.isNotEmpty()) { s.hidden = emptySet() } }
     val scroll = rememberScrollState(); var films by remember { mutableStateOf(Films.sorted(s.order)) }; LaunchedEffect(Films.own, s.order) { films = Films.sorted(s.order) }
@@ -121,12 +122,13 @@ import kotlinx.coroutines.withContext
     LaunchedEffect(held) { while (held != null) { withFrameMillis { }; val y = top + films.indexOfFirst { it.id == held } * tall + off - scroll.value; val go = if (y < tall / 2) -tall / 6 else if (y > scroll.viewportSize - 1.5f * tall) tall / 6 else 0f; if (go != 0f) moved(scroll.scrollBy(go)) } }
     Column(Modifier.weight(1f).verticalScroll(scroll).padding(bottom = 24.dp)) {
         Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(10.dp)) { SideKey("Paste a film") { onPaste(context.getSystemService(android.content.ClipboardManager::class.java).primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()) }; SideKey("Open a film file") { file.launch(arrayOf("*/*")) } }
-        Text("The camera and the editor show the films that are switched on, in this order. Drag the lines on the left to move one. Photos stay as they are, and a film in use stays visible until you choose another.", Type.small, Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
+        Text("The camera and the editor show the films that are switched on, in this order. Drag the lines on the left to move one. The pencil changes your own films and makes copies of the others. Photos stay as they are, and a film in use stays visible until you choose another.", Type.small, Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
         Column(Modifier.onPlaced { top = it.positionInParent().y }) { films.forEachIndexed { i, f -> key(f.id) { val r = if (f.id.startsWith(Cabinet.OWN)) Cabinet.recipe(f.id) else null; val on = f.id !in s.hidden
             Row(Modifier.fillMaxWidth().zIndex(if (held == f.id) 1f else 0f).graphicsLayer { translationY = if (held == f.id) off else 0f }.background(if (held == f.id) Ink.raised else Ink.paper).height(ROW).padding(end = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                 Canvas(Modifier.size(56.dp, ROW).pointerInput(f.id) { detectDragGestures(onDragStart = { sharing = null; off = 0f; held = f.id }, onDragEnd = ::keep, onDragCancel = ::keep) { c, d -> c.consume(); moved(d.y) } }.semantics { contentDescription = "Move ${f.name}"
                     customActions = listOfNotNull(if (i > 0) CustomAccessibilityAction("Move up") { swap(i, i - 1); s.order = films.map { it.id }; true } else null, if (i < films.lastIndex) CustomAccessibilityAction("Move down") { swap(i, i + 1); s.order = films.map { it.id }; true } else null) }) { for (k in -1..1) drawLine(Ink.soft, center + Offset(-9.dp.toPx(), k * 5.dp.toPx()), center + Offset(9.dp.toPx(), k * 5.dp.toPx()), 1.8.dp.toPx(), StrokeCap.Round) }
                 Row(Modifier.weight(1f).fillMaxHeight().clickable(role = Role.Switch, onClickLabel = if (on) "Hide" else "Show") { s.hidden = if (on) s.hidden + f.id else s.hidden - f.id }, verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f).padding(end = 12.dp)) { Text(f.name, color = if (on) Ink.text else Ink.soft, lines = 1); Text(f.note, Type.small, lines = 1) } }
+                if (Cabinet.recipe(f.id) != null) IconKey(Icons.Filled.Edit, if (r != null) "Change ${f.name}" else "Make a copy of ${f.name}", tint = Ink.soft) { onEdit(f.id) }
                 if (r != null) IconKey(Icons.Filled.Share, "Share ${f.name}") { sharing = if (sharing == f.id) null else f.id }
                 androidx.compose.foundation.layout.Box(Modifier.fillMaxHeight().clickable(role = Role.Switch, onClickLabel = if (on) "Hide" else "Show") { s.hidden = if (on) s.hidden + f.id else s.hidden - f.id }.padding(start = 8.dp), Alignment.Center) { SwitchMark(on) }
             }

@@ -27,7 +27,7 @@ object Parcel {
         return j.optString("name").filterNot { it.isISOControl() }.trim().take(30).ifEmpty { "Shared film" } to safe(r)
     }
     private val WHOLE = mapOf(At.LIGHT to 1000f..20000f, At.MID0 to .01f..0.8f, At.MID1 to .01f..0.8f, At.BASE_UM to 10f..1000f, At.PLATE to 0f..1f, At.WIDTH to 4f..200f, At.LAMP_SET to 0f..2f, At.LAMP to -10f..10f, At.LAMP + 1 to -10f..10f, At.LAMP + 2 to -10f..10f,
-        At.TURNED to 0f..1f, At.ABSORB to 0f..4f, At.YELLOW to 0f..4f, At.BLUE to 0f..4f, At.GRAIN to 0f..10f, At.PUNCH to 0f..2f, At.AUTO to 0f..1f, At.REBUILD to 0f..1f, 22 to 0f..10f, 23 to 0f..10f, At.PLAIN to 0f..3f, At.MOOD to 0f..1f, At.LAMP_MID to 0f..0.8f)
+        At.TURNED to 0f..1f, At.ABSORB to 0f..4f, At.YELLOW to 0f..4f, At.BLUE to 0f..4f, At.GRAIN to 0f..10f, At.PUNCH to 0f..2f, At.AUTO to 0f..1f, At.REBUILD to 0f..1f, 22 to 0f..10f, 23 to 0f..10f, At.PLAIN to 0f..3f, At.MOOD to 0f..1f, At.LAMP_MID to 0f..0.8f, At.PRINTED to 0f..0f, At.PRINTED_MID to 0f..0f)
     private val LAYER = mapOf(At.PEAK to 0f..800f, At.WIDE to 5f..10000f, At.SHIFT to -300f..300f, At.SPEED to -12f..12f, At.CONTRAST to .1f..10f, At.DENSITY to 0f..6f, At.DYE_PEAK to 0f..800f, At.DYE_WIDE to 5f..10000f, At.DYE_SHIFT to -300f..300f, At.DYE_AMOUNT to 0f..6f,
         At.CRYSTAL to .05f..50f, At.CRYSTAL0 to .05f..50f, At.COVERAGE to .05f..20f, At.SPREAD to 0f..5f, At.CLOUD to .1f..60f, At.CORE to .05f..60f, At.TAIL to .1f..200f, At.TAIL_SHARE to 0f..1f, At.HALATION to 0f..3f)
     fun safe(r: Recipe): Recipe { val v = r.numbers(); fun hold(i: Int, to: ClosedFloatingPointRange<Float>) { v[i] = v[i].coerceIn(to) }

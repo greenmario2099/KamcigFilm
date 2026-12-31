@@ -1,5 +1,11 @@
 # Idea: scan the negative instead of printing it
 
+> **Built in 0.11.** On 31 December 2026 you asked to check the plan for faults and then build it. Seven were found and corrected; they are listed with all measurements in [scan.txt](results/evidence/scan.txt). Most important: the scan's colours are sRGB instead of Display P3, Angels Mono stays black and white, coloured prints keep their tint, and Twilight, Redscale and slides have no scan.
+>
+> Answers to the open questions: 1. Scans let 10 % of a lamp's colour through instead of 25 %. 2. No measured source found; the starting values stay and are marked as estimates. 3. The bands hardly matter. 4. Films without a recipe have no scan. 5. Checked, black-and-white and four-layer films work. 6. Punch mixes a normal and a hard scanner.
+>
+> The text below is the plan as it was written before.
+
 Written on 31 December 2026. **Nothing is built, and building it has not been approved yet.** Everything below comes from one rough trial outside the project, made with version 0.9.
 
 ## What you asked for

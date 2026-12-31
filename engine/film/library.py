@@ -22,7 +22,7 @@ def real(prof):
 def paper(name):
     q = m.Print(name, .17, np.zeros(81)); pr = q.pr; E, D = np.asarray(pr["logE"], float), np.asarray(pr["D"], float)
     if len(E) > 128: k = np.linspace(E[0], E[-1], 128); D = np.stack([np.interp(k, E, D[:, c]) for c in range(3)], 1); E = k
-    n = len(E); E, D = np.pad(E, (0, 128 - n), mode="edge"), np.pad(D, ((0, 128 - n), (0, 0)), mode="edge"); return PAPER.put(name, text(name, 32) + struct.pack("<2if", (3 if q.cinema else 4) if q.slide else 2 if q.silver else int(q.cinema), n, 3200. if name == "kodak_2383" else 3000.) + f(E) + f(D) + f(pr["base"]) + f(pr["sens"]) + f(pr["dye"]))
+    n = len(E); E, D = np.pad(E, (0, 128 - n), mode="edge"), np.pad(D, ((0, 128 - n), (0, 0)), mode="edge"); return PAPER.put(name, text(name, 32) + struct.pack("<2if", (3 if q.cinema else 4) if q.slide else 5 if q.scan else 2 if q.silver else int(q.cinema), n, 3200. if name == "kodak_2383" else 3000.) + f(E) + f(D) + f(pr["base"]) + f(pr["sens"]) + f(pr["dye"]))
 def numbers(id_, r, papers, look):
     """a recipe as the list of numbers that host/maker.h reads"""
     v = np.zeros(HEAD + MOST * SIZE + MOST * MOST); t = r.get("turned") or {}; lamp = r.get("lamp"); tint = r.get("tint"); L = r["layers"]; n = len(L)
@@ -44,7 +44,7 @@ for _k, _v in films.SLIDES.items(): SHELF[_k] = ((("slide_projector", _v), ("sli
 NOTE = dict(velvia100="Slide film for landscapes: deep, glowing colour", provia100="Slide film: clean, cool and true to life", twilight640="Rosy light, purple shadows, red glow", night500="Tungsten film with a warm glow around lights", cine500="Clean tungsten cinema film", day250="Cinema film for daylight", day50="Finest grain, made for sun", fuji200="Everyday Fuji green", fuji400h="Cool and gentle, with a fourth layer", mono400="Black and white, like Tri-X", angels500="Neon nights after Fallen Angels: green tubes, amber lamps, deep black", angelsmono="Fallen Angels' spoiled scenes on hard black-and-white film", inverse500="Colours swapped, red turns blue", redscale="Loaded back to front, black to red to yellow")
 def write():
     for p in EXTRA: real(p)
-    for p in ("kodak_portra_endura", "kodak_supra_endura", "kodak_ultra_endura", films.FUJI, "kodak_2383", "kodak_2393", "fujifilm_fcp", *(f"ilford_multigrade_{g}" for g in ("00", "0", "1", "2", "3", "4", "5")), "slide_projector", "slide_table"): paper(p)
+    for p in ("kodak_portra_endura", "kodak_supra_endura", "kodak_ultra_endura", films.FUJI, "kodak_2383", "kodak_2393", "fujifilm_fcp", *(f"ilford_multigrade_{g}" for g in ("00", "0", "1", "2", "3", "4", "5")), "slide_projector", "slide_table", "scanner", "scanner_hard", "scanner_mono", "scanner_mono_hard"): paper(p)
     o = []
     for id_, name, r in films.all():
         papers, punch = SHELF[id_]; fixed = bool(r.get("fixed")); v = numbers(id_, r, papers, [r.get("grain", 1.), punch, not fixed, 1, 0 if fixed else 2, 0 if fixed else .5, int(fixed) + 2 * bool(r.get("tinted")), r.get("mood", .25)]); o.append(text(id_, 24) + text(name, 40) + text(NOTE[id_], 72) + f(v))

@@ -50,18 +50,18 @@ open class Engine(private val context: Context, private val name: String) {
 
     /** Develops at 1/[bin] of the size into [reuse] if it fits, otherwise into a new bitmap. Throws IllegalArgumentException with a reason if the file cannot be used. */
     open suspend fun picture(file: File, bin: Int, look: Look, reuse: Bitmap? = null, meter: Float? = null): Picture = use { h ->
-        val i = load(h, file, bin, look); paint(h, file, look); Cabinet.ensure(look.film); Native.develop(h, look.film, look.array(meter = meter)); val w = i.width / bin; val t = i.height / bin
+        val i = load(h, file, bin, look); paint(h, file, look); Native.develop(h, Cabinet.stock(look), look.array(meter = meter)); val w = i.width / bin; val t = i.height / bin
         val b = reuse?.takeIf { it.width == w && it.height == t && !it.isRecycled } ?: Bitmap.createBitmap(w, t, Bitmap.Config.ARGB_8888, false, P3); Native.pixels(h, b, 0, 0); Picture(b, i, if (look.filter == Filter.NONE) 1f else Native.sky(h))
     }
 
     /** Develops and writes a JPEG to the open file [fd]. Returns its size in bytes. */
-    open suspend fun save(file: File, bin: Int, look: Look, quality: Int, fd: Int, meter: Float? = null): Long = use { h -> load(h, file, bin, look); paint(h, file, look); Cabinet.ensure(look.film); Native.save(h, look.film, look.array(quality, meter = meter), fd) }
+    open suspend fun save(file: File, bin: Int, look: Look, quality: Int, fd: Int, meter: Float? = null): Long = use { h -> load(h, file, bin, look); paint(h, file, look); Native.save(h, Cabinet.stock(look), look.array(quality, meter = meter), fd) }
 
     /** Develops the photo [count] times at half size, each time with another look, and hands every picture over before the next one is made. */
-    open suspend fun film(file: File, count: Int, look: (Int) -> Look, meter: Float?, each: (Long, Info, Int) -> Unit) = use { h -> for (k in 0 until count) { val l = look(k); val i = load(h, file, 2, l); paint(h, file, l); Cabinet.ensure(l.film); Native.develop(h, l.film, l.array(seed = k + 1, meter = meter)); each(h, i, k) } }
+    open suspend fun film(file: File, count: Int, look: (Int) -> Look, meter: Float?, each: (Long, Info, Int) -> Unit) = use { h -> for (k in 0 until count) { val l = look(k); val i = load(h, file, 2, l); paint(h, file, l); Native.develop(h, Cabinet.stock(l), l.array(seed = k + 1, meter = meter)); each(h, i, k) } }
 
     /** Develops in full quality and writes a 32-bit HDR TIFF, about 12 bytes for every pixel. */
-    open suspend fun tiff(file: File, look: Look, fd: Int, meter: Float? = null) = use { h -> load(h, file, 1, look); paint(h, file, look); Cabinet.ensure(look.film); Native.tiff(h, look.film, look.array(meter = meter), fd) }
+    open suspend fun tiff(file: File, look: Look, fd: Int, meter: Float? = null) = use { h -> load(h, file, 1, look); paint(h, file, look); Native.tiff(h, Cabinet.stock(look), look.array(meter = meter), fd) }
 
     /** For the microscope: which share of the crystals develops, 64 x 64 pixels of three layers around a point (0..1 in the direction of the file). */
     open suspend fun probe(file: File, look: Look, x: Float, y: Float, meter: Float? = null): FloatArray = use { h -> open = null; paint(h, file, look); FloatArray(64 * 64 * 3 + 2).also { Native.probe(h, file.path, look.film, look.copy(format = Format.FULL).array(meter = meter), x, y, it) } }

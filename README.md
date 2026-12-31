@@ -1,13 +1,13 @@
 # Kamcig Film
 
-A film camera app for Android phones that give apps RAW pictures, built and measured on the Galaxy S23 Ultra and the Galaxy S22 (Exynos). It develops RAW photos the way film does, with real grain, halation and film curves, in about a quarter of a second. Every film is calculated from physical properties: 14 films, two of them slide films. You can make your own with up to six layers and share them as text or as a file. Current version: 0.10. Private project.
+A film camera app for Android phones that give apps RAW pictures, built and measured on the Galaxy S23 Ultra and the Galaxy S22 (Exynos). It develops RAW photos the way film does, with real grain, halation and film curves, in about a quarter of a second. Every film is calculated from physical properties: 14 films, two of them slide films. You can make your own with up to six layers and share them as text or as a file. Current version: 0.11. Private project.
 
 | Where | What |
 |---|---|
 | `NOTES.md` | **Read this first:** current state, next steps, rules and traps |
 | `DECISIONS.md` | Every function, what else was possible and why it is the way it is |
 | `FEATURES.md`, `PLAN.md` | What the app can do, and the plan with its roadmap |
-| `PLAN_FILTERS.md`, `PLAN_SCAN.md` | Single plans: lens filters (built), scanning the negative (idea, not approved) |
+| `PLAN_FILTERS.md`, `PLAN_SCAN.md` | Single plans: lens filters (built), scanning the negative (built) |
 | `engine/` | The photo engine: C and Vulkan (`host/`, `shaders/`), film data (`film/`, `data/`), finished films and shaders (`assets/`), tests (`tests/`) |
 | `android/` | The app: Kotlin, Compose, Camera2 |
 | `results/evidence/` | The measurements behind the decisions |

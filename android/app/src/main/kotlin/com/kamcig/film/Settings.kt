@@ -28,6 +28,7 @@ class Settings(context: Context) {
     var clips by flag(false)                   // offers photos with a filter as short clips too
     var autoDevelop by flag(true)              // develop new shots at once instead of on tap
     var location by flag(false)
+    var scan by flag(false)                    // the camera scans negatives instead of printing them
     var grid by flag(true)
     var level by flag(true)
     var histogram by flag(true)
@@ -40,8 +41,8 @@ class Settings(context: Context) {
     var hidden: Set<String> by kept(Films.aside.map { it.id }.toSet(), { s -> s.split(' ').filter { it.isNotEmpty() }.toSet() }, { it.joinToString(" ") })
     /** Films in the order you gave them; empty until you move one. */
     var order: List<String> by kept(emptyList(), { s -> s.split(' ').filter { it.isNotEmpty() } }, { it.joinToString(" ") })
-    /** A changed film gets a new id. It keeps its place in the order. */
-    fun renamed(old: String, new: String) { if (old in order && old != new) order = (order - new).map { if (it == old) new else it } }
+    /** A changed film gets a new id. It keeps its place, stays hidden if it was, and the camera goes on with it. */
+    fun renamed(old: String, new: String) { if (old == new) return; if (old in order) order = (order - new).map { if (it == old) new else it }; if (film == old) film = new; if (old in hidden) hidden = hidden - old + new }
     /** Looks saved under a name. */
     var presets: List<Pair<String, Look>> by kept(emptyList(), { s -> val a = JSONArray(s); List(a.length()) { a.getJSONObject(it).run { getString("name") to Look.of(getJSONObject("look")) } } }, { l -> JSONArray(l.map { JSONObject().put("name", it.first).put("look", it.second.json()) }).toString() })
 }

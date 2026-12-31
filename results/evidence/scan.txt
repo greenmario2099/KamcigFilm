@@ -1,0 +1,75 @@
+SCANNING THE NEGATIVE INSTEAD OF PRINTING IT (switch "Scan", version 0.11)
+
+1. HOW IT WORKS. The scanner is one more "paper" (kind 5 in maker.h, `scanner` in maker.py): more light through the negative makes it darker, which turns the negative around. No shader changed and no file was
+   added: the phone makes the scanned version of a film when it is first needed, from the same recipe. Each colour is stretched by its own steepness around middle grey, then one S-curve for all.
+
+2. FAULTS FOUND IN THE PLAN (PLAN_SCAN.md) BEFORE BUILDING
+   Channels taken as Display P3     colours 1.6 to 1.8 times too strong. Now sRGB, 1.4 to 1.6 times; the printed films have 1.1 to 1.35
+   Balance on middle grey           would have removed the tint of Night 500T and Angels 500T. Middle grey now keeps the tint of the print
+   Angels Mono                      a colour negative, black and white only through its paper: would have come out in colour. Films on black-and-white paper are scanned in black and white
+   Twilight, Redscale               their curves are solved for one print; scanned they turn purple and lime. No scan for them and their copies
+   Slides                           are never printed, so there is nothing to scan instead
+   Middle grey                      was set before the film's own black was taken off, too dark by up to 18 L (Redscale). Corrected
+   Warm light                       with the usual 25 % of a lamp's colour, bright wood turned lemon yellow. Scans start at 10 % (Angels 500T keeps its 30 %, it is made for neon light)
+   Punch                            now mixes a normal scanner (slope 1.4) and a hard one (1.7); a scan starts at 0
+
+3. WHAT MATTERS. Colour chart, average hue error in degrees, strength of colour, largest tint of the greys. Other wavelengths or twice the width change the hue by about 1 to 2 degrees.
+fuji200
+   printed now           hue off  7.9  chroma x1.35  greys  7.6  L of greys [93, 85, 72, 49, 20, 3]
+   P3                     hue off  9.7  chroma x1.78  greys  7.9  L of greys [88, 81, 70, 51, 28, 8]
+   sRGB                   hue off 10.9  chroma x1.58  greys  6.9  L of greys [88, 81, 70, 51, 28, 8]
+   sRGB bands 640 540 440 hue off 11.1  chroma x1.58  greys  7.0  L of greys [88, 81, 70, 51, 28, 8]
+   sRGB bands 660 550 460 hue off 10.9  chroma x1.58  greys  6.8  L of greys [88, 81, 70, 51, 28, 8]
+   sRGB 40 nm wide        hue off 10.2  chroma x1.52  greys  6.4  L of greys [88, 81, 70, 51, 28, 8]
+   sRGB one steepness     hue off 12.7  chroma x1.63  greys  9.6  L of greys [88, 81, 70, 51, 28, 8]
+   sRGB slope 1.2         hue off 10.6  chroma x1.47  greys  6.0  L of greys [85, 78, 68, 51, 30, 11]
+   sRGB slope 1.6         hue off 11.0  chroma x1.67  greys  7.9  L of greys [91, 84, 73, 51, 26, 5]
+day250
+   printed now           hue off  8.3  chroma x1.20  greys  6.2  L of greys [84, 77, 66, 50, 30, 8]
+   P3                     hue off  8.6  chroma x1.66  greys  6.6  L of greys [88, 81, 70, 51, 28, 8]
+   sRGB                   hue off  9.9  chroma x1.47  greys  5.8  L of greys [88, 81, 70, 51, 28, 8]
+   sRGB bands 640 540 440 hue off  9.7  chroma x1.45  greys  5.7  L of greys [88, 81, 70, 51, 28, 8]
+   sRGB bands 660 550 460 hue off  8.7  chroma x1.45  greys  5.6  L of greys [88, 81, 70, 51, 28, 8]
+   sRGB 40 nm wide        hue off  9.0  chroma x1.41  greys  5.4  L of greys [88, 81, 70, 51, 28, 8]
+   sRGB one steepness     hue off 10.7  chroma x1.44  greys  8.1  L of greys [87, 80, 69, 51, 29, 9]
+   sRGB slope 1.2         hue off  9.7  chroma x1.36  greys  5.9  L of greys [85, 78, 67, 51, 31, 11]
+   sRGB slope 1.6         hue off 10.0  chroma x1.56  greys  6.6  L of greys [91, 84, 73, 51, 26, 5]
+cine500
+   printed now           hue off  8.9  chroma x1.14  greys  6.1  L of greys [84, 77, 66, 50, 30, 8]
+   P3                     hue off  9.4  chroma x1.60  greys  6.1  L of greys [88, 81, 70, 51, 28, 8]
+   sRGB                   hue off 10.8  chroma x1.42  greys  5.4  L of greys [88, 81, 70, 51, 28, 8]
+   sRGB bands 640 540 440 hue off 10.7  chroma x1.40  greys  5.3  L of greys [88, 81, 70, 51, 28, 8]
+   sRGB bands 660 550 460 hue off  9.6  chroma x1.38  greys  4.9  L of greys [88, 81, 70, 51, 28, 8]
+   sRGB 40 nm wide        hue off 10.1  chroma x1.35  greys  4.7  L of greys [88, 81, 70, 51, 28, 8]
+   sRGB one steepness     hue off 11.7  chroma x1.39  greys  8.1  L of greys [87, 80, 69, 51, 29, 9]
+   sRGB slope 1.2         hue off 10.6  chroma x1.31  greys  5.6  L of greys [85, 78, 67, 50, 31, 11]
+   sRGB slope 1.6         hue off 10.8  chroma x1.51  greys  5.8  L of greys [91, 84, 72, 51, 26, 5]
+fuji400h
+   printed now           hue off  7.0  chroma x1.24  greys 11.7  L of greys [93, 85, 72, 49, 20, 2]
+   P3                     hue off  7.3  chroma x1.66  greys  6.4  L of greys [88, 81, 70, 51, 28, 7]
+   sRGB                   hue off  8.8  chroma x1.48  greys  5.7  L of greys [88, 81, 70, 51, 28, 7]
+   sRGB bands 640 540 440 hue off  8.7  chroma x1.46  greys  5.6  L of greys [88, 81, 70, 51, 28, 7]
+   sRGB bands 660 550 460 hue off  7.6  chroma x1.47  greys  5.6  L of greys [88, 81, 70, 51, 28, 7]
+   sRGB 40 nm wide        hue off  7.7  chroma x1.41  greys  5.2  L of greys [88, 81, 70, 51, 28, 7]
+   sRGB one steepness     hue off 11.0  chroma x1.38  greys 13.2  L of greys [86, 79, 69, 51, 30, 10]
+   sRGB slope 1.2         hue off  8.7  chroma x1.37  greys  4.9  L of greys [84, 78, 67, 50, 31, 10]
+   sRGB slope 1.6         hue off  9.1  chroma x1.56  greys  6.4  L of greys [90, 84, 73, 51, 26, 5]
+
+4. ESTIMATES. The contrast (slope 1.4 at middle grey, deepest black at density 2.2) comes from SOLBE's scanner profile, which gives no measured source; 1.2 and 1.6 are above for comparison. The three wavelengths
+   645, 540, 450 nm are from there too and hardly matter. The hard scanner's 1.7 and the 10 % of a lamp's colour are our choice by eye. This is a neutral scanner, not a copy of a Noritsu or Frontier.
+
+5. EVERY FILM, C (maker.h) against the exact model in 255 steps, and how many stops lie between nearly black and nearly white (tests/check_scan.py)
+Night 500T      scan: median 0.35 95% 0.75 worst 1.1 | hard 0.46 1.13 1.4 | stops from L 5 to 95: printed 6.6 scanned 6.7 | greys off by 6 | middle grey printed [49. -3.  3.] scanned [50. -4.  5.] 
+Cinema 500T     scan: median 0.37 95% 0.78 worst 0.9 | hard 0.43 1.11 1.3 | stops from L 5 to 95: printed 6.8 scanned 6.3 | greys off by 5 | middle grey printed [49. -2.  2.] scanned [50. -3.  4.] 
+Daylight 250D   scan: median 0.37 95% 0.73 worst 0.9 | hard 0.46 0.97 1.2 | stops from L 5 to 95: printed 6.8 scanned 6.3 | greys off by 5 | middle grey printed [49. -2.  3.] scanned [50. -3.  4.] 
+Daylight 50D    scan: median 0.36 95% 0.69 worst 0.8 | hard 0.45 1.01 1.2 | stops from L 5 to 95: printed 6.6 scanned 6.2 | greys off by 6 | middle grey printed [49. -2.  3.] scanned [50. -4.  4.] 
+Fuji C200       scan: median 0.33 95% 0.78 worst 1.0 | hard 0.41 1.09 1.3 | stops from L 5 to 95: printed 4.6 scanned 6.3 | greys off by 7 | middle grey printed [48. -3.  4.] scanned [51. -4.  5.] 
+Fuji Pro 400H   scan: median 0.34 95% 0.62 worst 0.8 | hard 0.37 0.90 1.2 | stops from L 5 to 95: printed 4.5 scanned 6.3 | greys off by 5 | middle grey printed [48. -2.  3.] scanned [50. -3.  4.] 
+Angels 500T     scan: median 0.30 95% 0.61 worst 0.9 | hard 0.35 0.80 1.0 | stops from L 5 to 95: printed 4.8 scanned 6.6 | greys off by 32 | middle grey printed [15. -2. 15.] scanned [51. -5. 28.] 
+Angels Mono     scan: median 0.12 95% 0.36 worst 0.5 | hard 0.09 0.52 0.6 | stops from L 5 to 95: printed 4.9 scanned 6.2 | greys off by 0 | middle grey printed [17.  0.  0.] scanned [51. -0. -0.] 
+Mono 400        scan: median 0.08 95% 0.20 worst 0.2 | hard 0.09 0.25 0.3 | stops from L 5 to 95: printed 4.7 scanned 6.5 | greys off by 0 | middle grey printed [46.  0.  0.] scanned [49. -0. -0.] 
+Inverse 500T    scan: median 0.41 95% 0.83 worst 1.1 | hard 0.55 1.16 1.7 | stops from L 5 to 95: printed 6.7 scanned 6.3 | greys off by 4 | middle grey printed [49. -2.  1.] scanned [50. -3.  2.] 
+
+   Fuji C200 and Pro 400H gain most: 6.3 instead of 4.5 stops. The cinema films were soft already; their scan mainly changes colour.
+
+SOURCES: https://github.com/shibten/SOLBE (ScannerParams.swift); the idea: https://x.com/ryo_dg/status/2138266450850910606

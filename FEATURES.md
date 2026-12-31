@@ -2,7 +2,7 @@
 
 Left column: everything AaronFilm 0.2.23 for Android offers, read from its own screens on 29 December 2026. **Pro** marks its paid features. All of them are free and unlocked in our app.
 
-Status: ☐ to do · ◐ built and tested on the PC, not yet tried on the phone · ☑ seen working on a phone, the S23 Ultra unless noted. As of 31 December 2026 (version 0.10, which has not run on a phone yet).
+Status: ☐ to do · ◐ built and tested on the PC, not yet tried on the phone · ☑ seen working on a phone, the S23 Ultra unless noted. As of 31 December 2026 (version 0.11; neither 0.10 nor 0.11 has run on a phone yet).
 
 ## Everything AaronFilm has
 
@@ -31,7 +31,7 @@ Status: ☐ to do · ◐ built and tested on the PC, not yet tried on the phone 
 | | Show original, share, open saved photo, save another copy | ◐ |
 | | Exposure and scan editing after capture (**Pro**) | ☑ |
 | | Develop a new copy, develop options (**Pro**) | ◐ |
-| | Share the original DNG (**Pro**) | ◐ |
+| | Share the original DNG (**Pro**), or save it to the phone, also for many photos at once | ◐ |
 | | 32-bit TIFF output (**Pro**); ours is real HDR | ◐ |
 | Scan settings | Auto or fixed white balance; auto is the default for every film | ☑ |
 | | Film exposure, scan lift | ☑ |
@@ -60,6 +60,7 @@ Status: ☐ to do · ◐ built and tested on the PC, not yet tried on the phone 
 | All films made of physical properties, without corrections afterwards | You asked for it. Every number has a source or is marked as an estimate: [film_physics.txt](results/evidence/film_physics.txt). Pro 400H has its real fourth layer, Mono is Tri-X on real black-and-white paper, Redscale is Gold 200 loaded back to front | ☑ |
 | **Angels 500T and Angels Mono**, after the film "Fallen Angels": green neon rooms, amber lamps, deep black; and its spoiled black-and-white scenes | You asked for it. Fujifilm's 500 ISO cinema film of 1995 on Fujifilm's cinema print film, colours checked against 59 frames: [angels.txt](results/evidence/angels.txt), [pictures](results/angels.jpg). Made for the night; by day turn the light up by 1 to 2 stops | ◐ |
 | **Velvia 100 and Provia 100F**, slide films without paper | You asked for them: [slides.txt](results/evidence/slides.txt), [pictures](results/slides.jpg) | ◐ |
+| Change or copy films straight from the Films menu | You asked for it | ◐ |
 | **Share films**: copy as text, paste, send or open as a file | You asked for it | ◐ |
 | Hide films and drag them into your order, for camera and editor | You asked for it. The five set-aside films can be shown again there | ◐ |
 | Portra 160, 400, 800, Gold 200 and Ektar 100 are set aside | You found them too much alike. Photos taken with them keep their look | ☑ |
@@ -81,7 +82,7 @@ Status: ☐ to do · ◐ built and tested on the PC, not yet tried on the phone 
 | Low-storage warning | The S23 Ultra has about 21 GB free | ◐ |
 | Volume button as shutter | Steadier night shots | ◐ |
 | Packed originals | A 25 MB original could take half | ☐ |
-| Print on paper or flat scan | The same negative printed or scanned flat | ☐ partly there: Punch 0 is the natural print. Idea: [PLAN_SCAN.md](PLAN_SCAN.md) |
+| Print on paper or **scan the negative** | You asked for a look that is filmic but does not crush the photo. For every film except Twilight, Redscale and the slides; in the editor and in the Pro panel: [scan.txt](results/evidence/scan.txt), [pictures](results/scan.jpg) | ◐ |
 | **Nine lens filters after the video "Strange Filters":** polariser, CD case, screen protector, plastic sleeve and five two-colour filters; live in the viewfinder, with every film | You asked for them. They change the light before the film sees it, so grain, glow and HDR export follow by themselves | ◐ |
 | Turn, thickness or tint, strength; move the pattern with a finger; works on sky, water or everything shiny | A real filter is turned and tilted too | ◐ |
 | Brush for the filter | The app guesses where the sky is. You have the last word | ◐ |

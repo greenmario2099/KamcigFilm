@@ -70,13 +70,18 @@ class Darkroom(private val context: Context, private val library: Library, priva
     }
 
     /** Writes 32-bit HDR TIFF files for editing on a computer, one after the other, and reports how it went. */
-    fun export(ids: List<String>, say: (String) -> Unit) = scope.launch {
+    fun export(ids: List<String>, say: (String) -> Unit) = scope.launch { write(ids, "HDR TIFF", 400_000_000, say) { p -> put(fileName(p, "_HDR.tif"), "image/tiff", p.taken, null) { engine.tiff(library.original(p.id), p.look, it.fd, p.meter) } } }
+
+    /** Copies the originals into the gallery folder: the RAW photo as it was taken, byte for byte, without film. */
+    fun originals(ids: List<String>, say: (String) -> Unit) = scope.launch { write(ids, "DNG", 100_000_000, say) { p -> put("RAW_${p.id}.dng", "image/x-adobe-dng", p.taken, null) { fd -> copy(library.original(p.id), fd) } } }
+
+    private suspend fun write(ids: List<String>, what: String, room: Long, say: (String) -> Unit, each: suspend (Photo) -> Unit) {
         var good = 0; var reason: String? = null
         for ((i, id) in ids.withIndex()) {
-            val p = library[id] ?: continue; say(if (ids.size == 1) "Writing the HDR TIFF" else "Writing HDR TIFF ${i + 1} of ${ids.size}")
-            try { if (library.free < 400_000_000) throw IOException("not enough free storage"); withContext(Dispatchers.IO) { put(fileName(p, "_HDR.tif"), "image/tiff", p.taken, null) { engine.tiff(library.original(p.id), p.look, it.fd, p.meter) } }; good++ } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.w("Darkroom", "tiff $id", e); reason = e.message }
+            val p = library[id] ?: continue; say(if (ids.size == 1) "Writing the $what" else "Writing $what ${i + 1} of ${ids.size}")
+            try { if (library.free < room) throw IOException("not enough free storage"); withContext(Dispatchers.IO) { each(p) }; good++ } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.w("Darkroom", "$what $id", e); reason = e.message }
         }
-        say(when { reason == null && good == 1 -> "HDR TIFF saved in Pictures / ${album(settings.album)}"; reason == null -> "$good HDR TIFFs saved in Pictures / ${album(settings.album)}"; good == 0 -> "HDR TIFF not saved: $reason"; else -> "$good HDR TIFFs saved, ${ids.size - good} not: $reason" })
+        say(when { reason == null && good == 1 -> "$what saved in Pictures / ${album(settings.album)}"; reason == null -> "$good ${what}s saved in Pictures / ${album(settings.album)}"; good == 0 -> "$what not saved: $reason"; else -> "$good ${what}s saved, ${ids.size - good} not: $reason" })
         if (waiting == 0) engine.rest()
     }
 
@@ -106,8 +111,10 @@ class Darkroom(private val context: Context, private val library: Library, priva
     }
 
     companion object {
+        /** The whole file, checked by its length. */
+        fun copy(from: File, to: ParcelFileDescriptor) { val n = from.inputStream().use { i -> java.io.FileOutputStream(to.fileDescriptor).use { o -> i.copyTo(o, 1 shl 20) } }; if (n == 0L || n != from.length()) throw IOException("the copy is not complete") }
         /** "Film_20261230_175712_FujiPro400H.jpg". If there is one already, the gallery adds a number by itself. */
-        fun fileName(p: Photo, end: String) = "Film_${p.id}_${Films[p.look.film].name.filter { it.isLetterOrDigit() }}$end"
+        fun fileName(p: Photo, end: String) = "Film_${p.id}_${Films[p.look.film].name.filter { it.isLetterOrDigit() }}${if (p.look.scanned) "Scan" else ""}$end"
         /** A folder name every file system accepts. */
         fun album(s: String) = s.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), " ").trim().trim('.').take(60).trim().ifEmpty { "Kamcig Film" }
         private val EXIF = DateTimeFormatter.ofPattern("yyyy:MM:dd HH:mm:ss")

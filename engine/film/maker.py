@@ -56,28 +56,57 @@ def build(r):
     sigma = np.stack([np.interp(before[:, i] / max(l["density"], 1e-6), *sg_[i]) * np.sqrt(l["density"]) * l["roughness"] * l["crystal"] / l["crystal0"] / np.sqrt(l["coverage"]) * np.sqrt((1 + l["spread"]) / 1.35) for i, l in enumerate(L)], 1)
     f = dict(n=n, sees=np.array(S).T, xyz2exp=np.array(S) @ BASIS, D=D, before=before, sigma=sigma, K=K, dye=np.array(dye).T, base=base, top=frac[-1], recipe=r); f.update(printing(f)); return f
 
+# A film scanner instead of paper. Its light sources are narrow: red, green, blue, 20 nm each. Which wavelengths exactly makes about 1 degree of hue (tests/evidence_scan.py). It answers with one S-shaped curve, the same for all colours:
+# `slope` at middle grey, deepest black at density SCAN_TOP. Its colours are sRGB, as files from photo labs are: in Display P3 they came out 1.7 times too strong
+SCAN_BANDS, SCAN_TOP, SCAN_MID = (645., 540., 450.), 2.2, .184
+S2P = np.array([[.8224621, .177538, 0], [.0331941, .9668058, 0], [.0170827, .0723974, .9105199]])
+def scanner(name):
+    """the scanner in the form of a paper: more light through the negative makes it darker, which is just what turns a negative around"""
+    slope = 1.7 if name.endswith("hard") else 1.4; mid = -np.log10(SCAN_MID); k = slope / (mid * (1 - mid / SCAN_TOP)); c = np.log(SCAN_TOP / mid - 1); e = np.linspace(-3, 3, 128); lamp = sp.planck(3000.)
+    band = np.stack([bell(SCAN_BANDS[1 if "mono" in name else i], 20.) for i in range(3)], 1); return dict(logE=e, D=np.repeat((SCAN_TOP / (1 + np.exp(c - k * e)))[:, None], 3, 1), base=np.zeros(len(WL)), sens=band / lamp[:, None], dye=np.zeros((len(WL), 3)))
+def scan_of(r, hard=False):
+    """the same film, scanned. Films whose print has a colour of its own keep it: the scan's middle grey gets the print's tint"""
+    q = copy.deepcopy(r); q.update(paper="scanner" + ("_mono" if r["paper"].startswith("ilford") else "") + ("_hard" if hard else ""), mid=SCAN_MID, print_contrast=1., printed=r); return q
+
 LUMA = np.array([.2289746, .6917385, .0792869])
 class Print:
     """paper `paper`, printed so that its own middle exposure gives grey `mid`; harder paper turns around that point"""
     def __init__(s, paper, mid, base, veil=0.):
-        s.slide = paper.startswith("slide")
+        s.slide = paper.startswith("slide"); s.scan = paper.startswith("scanner"); s.gain = np.ones(3)
+        if s.scan: s.silver, s.cinema, s.pr = False, False, scanner(paper); s.W = 10 ** -base[:, None] * sp.planck(3000.)[:, None] * s.pr["sens"]; s.middle = s.at(np.full(3, mid)); return
         if s.slide:      # no paper: you look at the film itself. Its layers count the silver of the first developer; dye forms where none was left, so there is `veil` (all the dye) less that much. "Exposure" is the light that reaches the eye, X Y Z
             s.silver, s.cinema = False, paper == "slide_projector"; s.pr = dict(logE=np.array([0., 1.]), D=np.zeros((2, 3)), base=np.zeros(len(WL)), sens=np.zeros((len(WL), 3)), dye=np.zeros((len(WL), 3)))
             white = np.array([.95047, 1, 1.08883]); cm = sp.cmf() * sp.planck(5400.)[:, None]; clear = 10 ** -base[:, None]; s.W = clear * cm / (clear * cm).sum(0) * white * 10 ** -np.reshape(veil, (-1, 1)); s.middle = np.log10(white * mid); return
         s.silver = paper.startswith("ilford"); s.cinema = paper.startswith(("kodak_23", "fujifilm_fcp")); pr = sp.profile(paper) if not s.silver else dict(sp.PAPERS[paper], base=np.full(len(WL), .05), sens=np.repeat(bell(480., 130.)[:, None], 3, 1), dye=np.eye(3)[np.r_[[0] * 27, [1] * 27, [2] * 27]] * 0 + 1 / 3); pr = {k: np.array(v) if k in ("logE", "D") else v for k, v in pr.items()}; s.pr = pr      # black-and-white paper holds silver, which is neutral, and sees blue and green
         lamp = sp.planck(3200. if paper == "kodak_2383" else 3000.); cm = sp.cmf() * sp.planck(5400.)[:, None]; s.pb = 10 ** -pr["base"]; white = np.array([.95047, 1, 1.08883]); s.cm = cm / (cm * s.pb[:, None]).sum(0) * white
         s.W = 10 ** -base[:, None] * lamp[:, None] * pr["sens"]; s.middle = st.least_squares(lambda e: (s.look(s.dev(e)) - white * mid) / (white * mid), np.array([np.interp(.75, pr["D"][:, c] + 1e-6 * np.arange(len(pr["logE"])), pr["logE"]) for c in range(3)])) if not s.silver else np.full(3, np.interp(-np.log10(mid), pr["D"][:, 0] + 1e-9 * np.arange(len(pr["logE"])), pr["logE"]))
-    def dev(s, le): return le if s.slide else np.stack([np.interp(le[..., c], s.pr["logE"], s.pr["D"][:, c]) for c in range(3)], -1)
+    def at(s, v): return s.gain * np.array([np.interp(-np.log10(x), s.pr["D"][:, 0], s.pr["logE"]) for x in v])      # exposure for which the scanner gives v
+    def dev(s, le):
+        if s.scan: le = le / s.gain
+        return le if s.slide else np.stack([np.interp(le[..., c], s.pr["logE"], s.pr["D"][:, c]) for c in range(3)], -1)
     def look(s, d): return 10 ** d if s.slide else (s.pb * 10 ** -(d @ s.pr["dye"].T)) @ s.cm
     def light(s, D, dye): return np.log10(np.maximum(np.exp((1 if s.slide else -1) * np.log(10) * (D @ dye.T)) @ s.W, 1e-30))
-    def show(s, le): v = s.look(s.dev(le)) @ st.P3.T; return st.for_screen(v, .6) if s.cinema else v
+    def show(s, le):
+        if s.scan: return 10 ** -s.dev(le) @ S2P.T
+        v = s.look(s.dev(le)) @ st.P3.T; return st.for_screen(v, .6) if s.cinema else v
     def screen(s, D, dye, lamp, hard):
         """colour on the screen, not limited yet: linear Display P3"""
         at = lambda D: s.middle + hard * (s.light(D, dye) + lamp - s.middle); black = float(s.show(at(np.full((1, dye.shape[1]), -.05)))[0] @ LUMA); return (s.show(at(D)) - black) / (1 - black)
 
+def scan_balance(q, f, r):
+    """each colour is stretched by its own steepness from 1.5 stops below to 1.5 above middle grey, so that greys stay grey; the film's soft ends remain. A film whose print is coloured on purpose keeps that:
+    middle grey gets the tint of the print"""
+    at = lambda e: q.light(np.array([[np.interp(e, GRID, f["D"][:, i]) for i in range(f["n"])]]), f["dye"])[0]; q.gain = (at(-.45) - at(.45)) / .9; p = r.get("printed"); want = np.full(3, r["mid"])
+    if p and (p.get("lamp") is not None or p.get("tint") is not None):
+        z = dict(f, recipe=p); z.update(printing(z)); o = Print(p["paper"], p["mid"], f["base"], f["dye"] @ f["top"]); D = np.array([[np.interp(0, GRID, f["D"][:, i]) for i in range(f["n"])]]); v = o.show(z["paper_at"](D))[0] @ np.linalg.inv(S2P).T; want = np.clip(r["mid"] * v / (v @ S2P.T @ LUMA), .004, .9)
+    black = 0.      # the film's own black is taken off at the end; middle grey must be right after that
+    for _ in range(4):
+        q.middle = q.at(np.clip(want * (1 - black) + black, .004, .9)); lamp = q.middle - at(0.) + (np.array(r["tint"]) if r.get("tint") is not None and not p else 0); black = float(q.show(q.light(np.full((1, f["n"]), -.05), f["dye"]) + lamp)[0] @ LUMA)
 def printing(f):
     """the paper: light through all dyes -> exposure of its three layers -> colour on the screen. The lamp's filters make middle grey neutral, unless the recipe gives them (`lamp`)"""
-    r = f["recipe"]; q = Print(r["paper"], r["mid"], f["base"], f["dye"] @ f["top"]); hard = r["print_contrast"]; Dm = np.array([np.interp(0, GRID, f["D"][:, i]) for i in range(f["n"])]); g = np.array(r["lamp"]) if r.get("lamp") is not None else q.middle - q.light(Dm[None], f["dye"])[0] + np.array(r.get("tint", (0, 0, 0))); at = lambda D: q.middle + hard * (q.light(np.asarray(D, float), f["dye"]) + g - q.middle)
+    r = f["recipe"]; q = Print(r["paper"], r["mid"], f["base"], f["dye"] @ f["top"]); hard = r["print_contrast"]; Dm = np.array([np.interp(0, GRID, f["D"][:, i]) for i in range(f["n"])])
+    if q.scan: scan_balance(q, f, r)
+    g = np.array(r["lamp"]) if r.get("lamp") is not None and not q.scan else q.middle - q.light(Dm[None], f["dye"])[0] + np.array(r.get("tint", (0, 0, 0)) if not (q.scan and r.get("printed")) else (0, 0, 0)); at = lambda D: q.middle + hard * (q.light(np.asarray(D, float), f["dye"]) + g - q.middle)
     black = float(q.show(at(np.full((1, f["n"]), -.05)))[0] @ LUMA); return dict(paper_at=at, screen=lambda le: st.encode(st.soft_gamut((q.show(le) - black) / (1 - black))), W=q.W, lamp_gain=g, middle=q.middle)
 
 def develop(E, f, pix=None, seed=None):

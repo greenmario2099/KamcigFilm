@@ -1,6 +1,6 @@
 # Decisions record
 
-Every function in the engine and the app, what else was possible, and why this version was chosen. Updated 31 December 2026 (version 0.10: slide films, film sharing, new film creator). The engine was last compared on the S23 Ultra with 0.9, the app last tried there with a build of 0.8.
+Every function in the engine and the app, what else was possible, and why this version was chosen. Updated 31 December 2026 (version 0.11: scanning, films edited from the list, DNG export). The engine was last compared on the S23 Ultra with 0.9, the app last tried there with a build of 0.8.
 
 **How to read "proof".** No one can prove that a function is the best possible in an absolute sense. Each entry says which kind of support it has:
 
@@ -264,6 +264,9 @@ Since version 0.8 every film in the list comes from a recipe: what its layers se
 | `Wheel`, `Pick`, `Section`, `layerSections`, `filmSections`, `printSections`, `Setting`, `Step`, `ShareKeys` | You asked for a smaller preview and wheels for named choices. All settings of a part stand below each other with their own ring, so nothing has to be selected first; plus and minus for single steps | Tested; screens looked at |
 | "Pro" panel in the camera | You wanted ISO, shutter, EV, focus and white balance only. The rest opens over the picture, all at once instead of in a long row. Its key counts what is switched on, so nothing works unseen | Tested |
 | Photo list keeps its place (`LazyGridState` in MainActivity) | The state lives above the screens. From the camera the list starts at the newest photo | Tested |
+| **Scan**: `scanner`, `scan_of`, `scan_balance` (maker.py); `made_scan`, `scan_at`, `print_black`, `is_slide` (maker.h, kind 5); `Look.asScan`, `start`; `Recipe.scanned`; `Cabinet.stock`, `scannable`, `tinted`, `scanName` | You asked for a look that does not crush the photo. The scanner takes the place of the paper, so no shader changed; the phone makes the scanned film from the recipe when first needed instead of carrying a second file for each. A finished table for every film would have added 6 MB | [scan.txt](results/evidence/scan.txt): seven faults of the plan found and corrected; `check_scan.py`, `evidence_scan.py`, `LogicTest` |
+| Pencil in the Films menu (`Lab.film`) | You asked for it. The newest photo shows the changes and keeps its own look | Tested |
+| `originals`, `write`, `copy` (`Darkroom`) | You asked to save photos as DNG. The original is copied byte for byte; a developed DNG would only be a TIFF by another name | Tested; writing into the gallery **phone pending** |
 | `tinted` (`film_colour`), switch "Green tint" | Other films lose the green of neon tubes to white balance. These two keep as much of it as "Mood" lets through of the light's colour | `LogicTest`; other films' files are byte for byte the same |
 | Portra 160, 400, 800, Gold 200, Ektar 100 set aside | Your decision: too much alike. Their files stay, and photos taken with them look exactly as before | Tested: same bytes as version 0.7 |
 | `Recipe`: `of`, `with`, `holding`, `holds`, `plus`, `minus`, `numbers`, `json`, `slots`, `faster`, `notch`; `Parts` | A film as a list of numbers that never changes in place, so undoing and comparing are trivial. Stored with the names of its parts, because their order may change with an update. A new layer takes over half the dye of the one it is copied from, so adding it changes little at first | Tested |

@@ -4,7 +4,7 @@ Updated 31 December 2026. Meant for any phone that gives apps RAW pictures; buil
 
 ## 1. Where it stands
 
-**The app exists and runs on the S23 Ultra.** The viewfinder shows the film live on all five lenses, photos are developed and saved by themselves, and every edit is live. Version 0.9 is installed there; 0.10 is finished on the PC and has not run on a phone yet. Version 0.10 adds slide films, film sharing and a new film creator. Version 0.9 adds two films after "Fallen Angels". Version 0.8 makes every film from physical properties and lets you make your own. Version 0.7 made the app fit for other phones: a Galaxy S24 Ultra had shown only pure colours. The repair is proven on the PC with the fault recreated, not yet on that phone ([evidence](results/evidence/any_phone.txt)).
+**The app exists and runs on the S23 Ultra.** The viewfinder shows the film live on all five lenses, photos are developed and saved by themselves, and every edit is live. Version 0.9 is installed there; 0.10 and 0.11 are finished on the PC and have not run on a phone yet. Version 0.11 can scan the negative instead of printing it. Version 0.10 adds slide films, film sharing and a new film creator. Version 0.9 adds two films after "Fallen Angels". Version 0.8 makes every film from physical properties and lets you make your own. Version 0.7 made the app fit for other phones: a Galaxy S24 Ultra had shown only pure colours. The repair is proven on the PC with the fault recreated, not yet on that phone ([evidence](results/evidence/any_phone.txt)).
 
 | Your requirement | Result | Status |
 |---|---|---|
@@ -31,7 +31,7 @@ The one lost measure of our own films is false colour from detail finer than a p
 2. **Rebuild colour** from the sensor mosaic and remove false colour.
 3. **Expose the film:** camera colour becomes light in the three film layers. It spreads in the emulsion and returns from the film base as halation.
 4. **Develop:** published film curves set the dye, colour couplers link the layers, and Kodak's measured granularity sets the grain.
-5. **Print and save:** the negative is printed on real print film or paper, or looked at directly if it is a slide, and saved as a full-colour, wide-gamut JPEG.
+5. **Print and save:** the negative is printed on real print film or paper, scanned if you choose so, or looked at directly if it is a slide, and saved as a full-colour, wide-gamut JPEG.
 
 It is fast because the dye in a pixel is the sum of hundreds of crystals or more, so one random draw per layer describes it as well as simulating each crystal. The grain microscope makes individual crystals only where you look.
 
@@ -73,7 +73,6 @@ Wanted, but not started.
 | **Digital camera section** with looks of brands such as Hasselblad and Sony. Your plan for a later version | Neither SOLBE nor spektrafilm helps here. Such a look is how a brand turns sensor data into colour and contrast; it has to be measured from photos that exist both as RAW and as the camera's own JPEG | Choose the first cameras and look for such pairs |
 | **Famous lens looks.** Your plan for a later version | SOLBE traces light through lens shapes from patents; the method can be used, not its code (GPL). Dark corners, tint, haze and soft corners need no distances; background blur needs an estimated distance map (Depth Anything 3 Small may be used, Apple's Depth Pro 2 is for research only) | Start with what needs no distances |
 | Mist filters (Black Pro-Mist, CineBloom, Glimmerglass) | Proposed, not chosen. A rough preview looked good; strengths have no published source yet | Find measured values |
-| Scan the negative instead of printing it | [PLAN_SCAN.md](PLAN_SCAN.md): one rough trial, not approved | Settle white balance and curve in Python, then show pictures |
 | Slide films with more than three layers | Strong colours are 13 of 255 off ([evidence](results/evidence/slides.txt)) | Give that path a table made for slides |
 | A way for phones that give apps no RAW | They can only import DNG files now | Decide whether finished camera pictures are good enough as a source |
 

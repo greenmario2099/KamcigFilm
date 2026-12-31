@@ -73,11 +73,12 @@ import kotlin.math.log2
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
+/** [film]: the one to change when you come from the list of films. The photo [id] then only shows what you do and keeps its own look. */
 /** Making a film: the photo you came from, the recipe while you change it, and the way back. */
-class Lab(private val app: KamcigApp, private val id: String) {
+class Lab(private val app: KamcigApp, private val id: String, private val film: String? = null) {
     private val photo = app.library[id]; private val file = app.library.original(id)
     /** The film this one starts from: the photo's own, or a plain colour film if that one has no recipe. */
-    val from: Film = photo?.look?.film?.let { Films[it] }?.takeIf { Cabinet.recipe(it.id) != null } ?: Films["cine500"]
+    val from: Film = (film ?: photo?.look?.film)?.let { Films[it] }?.takeIf { Cabinet.recipe(it.id) != null } ?: Films["cine500"]
     val mine = Films.own.any { it.id == from.id }
     val first: Recipe = Cabinet.recipe(from.id)!!
     var recipe by mutableStateOf(first); private set
@@ -94,14 +95,14 @@ class Lab(private val app: KamcigApp, private val id: String) {
     fun undo() { while (past.isNotEmpty()) { val r = past.removeLast(); if (r != recipe) { turn(r); break } }; undoable = past.size }
 
     /** The look a photo gets with this film: what you decided about the photo itself stays. */
-    private fun look(r: Recipe) = (photo?.look ?: from.look).on(Film("", "", "", 0, Cabinet.look(Cabinet.draft(r), r)))
+    private fun look(r: Recipe) = (photo?.look ?: from.look).copy(scanned = false).on(Film("", "", "", 0, Cabinet.look(Cabinet.draft(r), r)))
     suspend fun run() = coroutineScope {
         launch { val spare = arrayOfNulls<Bitmap>(3); var n = 0; snapshotFlow { if (before) first else recipe }.conflate().collect { r -> attempt { picture = app.quick.picture(file, 2, look(r), spare[n], photo?.meter).also { spare[n] = it.bitmap; n = (n + 1) % 3 }; problem = null } } }
         launch { val large = arrayOfNulls<Bitmap>(2); var n = 0; snapshotFlow { (if (before) first else recipe) to near }.collectLatest { (r, close) -> sharp = null; if (close) { delay(300); attempt { sharp = app.full.picture(file, 1, look(r), large[n], photo?.meter).also { large[n] = it.bitmap; n = 1 - n } } } } }
     }
     private suspend fun attempt(what: suspend () -> Unit) = try { what() } catch (e: CancellationException) { throw e } catch (e: Exception) { problem = e.message ?: "This film cannot be shown" }
     /** Keeps the film and puts it into the photo. [new]: beside the one it came from, otherwise in its place. */
-    fun save(new: Boolean): Film { val f = Cabinet.save(name.trim().ifEmpty { "My film" }.take(30), recipe, from.id.takeIf { mine && !new }); if (mine && !new) app.settings.renamed(from.id, f.id); app.library.change(id) { it.copy(look = it.look.on(f), version = it.version + 1) }; app.thumbs(listOf(id)); return f }
+    fun save(new: Boolean): Film { val f = Cabinet.save(name.trim().ifEmpty { "My film" }.take(30), recipe, from.id.takeIf { mine && !new }); if (mine && !new) app.settings.renamed(from.id, f.id); if (film == null) { app.library.change(id) { it.copy(look = it.look.on(f), version = it.version + 1) }; app.thumbs(listOf(id)) }; return f }
     fun close() = Cabinet.tidy(app.films())
     companion object { const val FILM = 6; const val PRINT = 7 }
 }
@@ -189,14 +190,14 @@ internal val filmPicks = listOf(
     Pick("Metering", "Whether the app finds the exposure of each photo, or leaves it as shot", listOf("Auto", "As shot"), { r -> if (r[At.AUTO] > 0) 0 else 1 }) { r, i -> r.with(At.AUTO, 1f - i) })
 internal fun filmSections(r: Recipe) = listOf(Section("Film", filmPicks, filmKnobs)) + if (r[At.TURNED] > 0) listOf(Section("Back to front", emptyList(), turnedKnobs)) else emptyList()
 /** Papers by the names people know. */
-internal fun paper(id: String) = when (id) { "kodak_portra_endura" -> "Portra Endura"; "kodak_supra_endura" -> "Supra Endura"; "kodak_ultra_endura" -> "Ultra Endura"; "fujifilm_crystal_archive_typeii" -> "Crystal Archive"; "kodak_2383" -> "Cinema 2383"; "kodak_2393" -> "Premier 2393"; "fujifilm_fcp" -> "Fuji F-CP"; "slide_projector" -> "Projector"; "slide_table" -> "Light table"; else -> if (id.startsWith("ilford_multigrade_")) "Black-white ${id.removePrefix("ilford_multigrade_")}" else id }
+internal fun paper(id: String) = when (id) { "kodak_portra_endura" -> "Portra Endura"; "kodak_supra_endura" -> "Supra Endura"; "kodak_ultra_endura" -> "Ultra Endura"; "fujifilm_crystal_archive_typeii" -> "Crystal Archive"; "kodak_2383" -> "Cinema 2383"; "kodak_2393" -> "Premier 2393"; "fujifilm_fcp" -> "Fuji F-CP"; "slide_projector" -> "Projector"; "slide_table" -> "Light table"; "scanner" -> "Scanner"; "scanner_hard" -> "Scanner, hard"; "scanner_mono" -> "Scanner b/w"; "scanner_mono_hard" -> "Scanner b/w, hard"; else -> if (id.startsWith("ilford_multigrade_")) "Black-white ${id.removePrefix("ilford_multigrade_")}" else id }
 internal fun printPicks(p: Parts): List<Pick> { val papers = p.paper.map(::paper)
-    return listOf(At.PAPER0 to "Soft paper", At.PAPER1 to "Hard paper").map { (at, name) -> Pick(name, if (at == At.PAPER0) "What the film is printed on while Paper is at 0%. Projector and Light table show it without paper, as a slide" else "What it is printed on while Paper is at 100%. Choose both as slide or both as paper", papers, { r -> r[at].toInt() }) { r, i -> r.with(at, i.toFloat()) } } +
+    return listOf(At.PAPER0 to "Soft paper", At.PAPER1 to "Hard paper").map { (at, name) -> Pick(name, if (at == At.PAPER0) "What the film is printed on while Paper is at 0%. Projector and Light table show it without paper, as a slide" else "What it is printed on while Paper is at 100%. Choose both as slide or both as paper", papers, { r -> r[at].toInt() }) { r, i -> r.with(at, i.toFloat()).let { if (p.paper[i].startsWith("scanner") && r[at].toInt() != i) it.with(if (at == At.PAPER0) At.MID0 else At.MID1, Recipe.GREY) else it } } } +
         Pick("Filters", "Neutral: grey stays grey. By hand: colour the print with the three rings below", listOf("Neutral", "By hand"), { r -> if (r[At.LAMP_SET] == 0f) 0 else 1 }) { r, i -> if (i == 1) { if (r[At.LAMP_SET] == 0f) r.with(At.LAMP_SET, 2f) else r } else r.with(At.LAMP_SET, 0f).with(At.LAMP, 0f).with(At.LAMP + 1, 0f).with(At.LAMP + 2, 0f) } }
 internal fun printSections(p: Parts): List<Section> { val (soft, hard, filters) = printPicks(p); return listOf(Section("Paper", listOf(soft, hard), printKnobs.take(2)), Section("Enlarger", listOf(filters), printKnobs.drop(2))) }
 
-@Composable fun FilmMaker(app: KamcigApp, id: String, onBack: () -> Unit, onShare: (String, Recipe, Boolean) -> Unit = { _, _, _ -> }, say: (String) -> Unit) {
-    var sharing by remember { mutableStateOf(false) }; val b = remember(id) { Lab(app, id) }; val p = Cabinet.parts; LaunchedEffect(b) { b.run() }; DisposableEffect(b) { onDispose { b.close() } }
+@Composable fun FilmMaker(app: KamcigApp, id: String, onBack: () -> Unit, onShare: (String, Recipe, Boolean) -> Unit = { _, _, _ -> }, film: String? = null, say: (String) -> Unit) {
+    var sharing by remember { mutableStateOf(false) }; val b = remember(id, film) { Lab(app, id, film) }; val p = Cabinet.parts; LaunchedEffect(b) { b.run() }; DisposableEffect(b) { onDispose { b.close() } }
     var leave by remember { mutableStateOf(false) }; val r = b.recipe; val part = b.part
     fun back() { if (b.changed && !leave) { leave = true; say("Not saved yet. Go back once more to leave it") } else onBack() }
     BackHandler { back() }; LaunchedEffect(r) { leave = false }

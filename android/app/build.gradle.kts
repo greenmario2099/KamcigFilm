@@ -8,8 +8,8 @@ android {
         applicationId = "com.kamcig.film"
         minSdk = 29                       // Android 10: the first with the gallery as this app uses it
         targetSdk = 37
-        versionCode = 11
-        versionName = "0.10"
+        versionCode = 12
+        versionName = "0.11"
         ndk { abiFilters += "arm64-v8a" }
         externalNativeBuild { cmake { arguments += "-DANDROID_STL=none" } }
     }
