@@ -1,5 +1,7 @@
 # Quality score on the shared test chart
 
+> Measured with version 0.6.1 or earlier. Since 0.8 the films are calculated from physical properties; the scores were not measured again.
+
 Same RAW file, default settings, saved JPEGs. Made by `engine/tests/score.py`.
 
 ## Twilight 640T, made to match AaronFilm's look

@@ -1,6 +1,6 @@
 # Decisions record
 
-Every function in the engine and the app, what else was possible, and why this version was chosen. Updated 30 December 2026 (version 0.8, films made of physical properties; tried on the S23 Ultra and the S22).
+Every function in the engine and the app, what else was possible, and why this version was chosen. Updated 31 December 2026 (version 0.10: slide films, film sharing, new film creator). The engine was last compared on the S23 Ultra with 0.9, the app last tried there with a build of 0.8.
 
 **How to read "proof".** No one can prove that a function is the best possible in an absolute sense. Each entry says which kind of support it has:
 
@@ -18,7 +18,7 @@ All phone timings from before 29 December, 11:00 were thrown away: a driver bug 
 |---|---|---|---|
 | How to simulate billions of crystals | One random draw per film layer and pixel, with the mean from published film curves and the spread from Kodak's own granularity data | Visiting every crystal (AaronFilm: 57 s or more). One draw gives the same distribution to 0.7% at middle grey, 0.2% four stops down and 1.6% seven stops down | Measured, `onedraw.txt` |
 | The default look | "Twilight 640T", a film matched to AaronFilm's standard film, because you prefer its look. White balance is automatic by default, as you asked; at 3200 K it matches AaronFilm | Our own first look differed from it by 17 units in the forest photo, this one by 1.3 (1 = just visible). Fitted on four photos; a photo left out of the fit is still matched to 1.2-2.7 | Measured, `match.txt` |
-| How strong grain should be | AaronFilm's strength by default, because you prefer it. Real film as Kodak measured it stays available at setting 1 | Brightness grain seen at 1, 2, 4 and 8 pixels: ours 6.5 / 3.9 / 2.2 / 1.1, AaronFilm 6.6 / 3.9 / 2.1 / 1.1. Real Kodak 500T is about a third of that | Measured, `quality_score.md` |
+| How strong grain should be | 100 %, as measured on real 35 mm film: you chose it for version 0.8, over the 280 % used before. Twilight and Redscale keep AaronFilm's strength | Brightness grain seen at 1, 2, 4 and 8 pixels: ours 6.5 / 3.9 / 2.2 / 1.1, AaronFilm 6.6 / 3.9 / 2.1 / 1.1. Real Kodak 500T is about a third of that | Measured, `quality_score.md` |
 | Rebuilding colour from the sensor mosaic | RCD | Bilinear, Malvar, Hamilton-Adams, simplified RCD. On three clean photos RCD scored 38.3 / 41.5 / 38.8 dB; the next best 38.3 / 41.0 / 38.0; the worst 37.0 / 36.7 / 32.0 | Measured, `demosaic.txt` |
 | Sensor noise | 5x5 filter driven by the sensor's noise model, on 2x2 colour groups | None, 7x7, wavelets, non-local means (3 sizes). Gains 1.3-4.4 dB at ISO 1600-3200. Non-local means is up to 0.6 dB better on some photos but needs about 9 times the work, and is worse for colour noise | Measured, `denoise.txt` |
 | Shape of the halation glow | Comes with each film. Twilight: fitted to AaronFilm, different per layer. The others: reflection pattern of a 130 um film base with the camera's pressure plate behind it | A gaussian, as most film filters use: even the best-fitting one puts 17% of the light in the wrong place for the real pattern | Measured, `halation.txt`, `match.txt` |
@@ -232,7 +232,7 @@ At night one frame of 1/30 s holds so little light that noise drowns everything.
 | `scan_shift` | Print +1 brightens as much as one more stop of light would, on every film, so the two cancel out exactly. The first version followed the darkroom (more light on paper = darker) and turned the slider around for 13 films | Tested on six films |
 | `write_plain` | The photo without film, for comparing | Hue error 3 degrees in the middle |
 | `lab2xyz`, `show` | Colour conversion and picture sheets | Derived |
-| `make`, `write`, `write_twilight`, `save` | The 15 films, one file format | See below |
+| `make`, `write`, `write_twilight`, `save` | The five films set aside and "No film", in the older file format. All others are made by `library.py` and `maker_film` | See 7b |
 | `extract.py` | Reads Kodak's curves from the vector drawing in the datasheet, not from a picture | Derived |
 | `reference.py` (all functions) | Slow, exact version of the whole chain; it defines what the phone version must match | Derived |
 
@@ -269,7 +269,7 @@ Since version 0.8 every film in the list comes from a recipe: what its layers se
 | `Recipe`: `of`, `with`, `holding`, `holds`, `plus`, `minus`, `numbers`, `json`, `slots`, `faster`, `notch`; `Parts` | A film as a list of numbers that never changes in place, so undoing and comparing are trivial. Stored with the names of its parts, because their order may change with an update. A new layer takes over half the dye of the one it is copied from, so adding it changes little at first | Tested |
 | `Cabinet`: `open`, `read`, `film`, `look`, `recipe`, `number`, `draft`, `save`, `remove`, `store`, `ensure`, `tidy`, `renew`; `makeFilm` | Every saved state is a film with a number calculated from its content. Photos name exactly that state, so changing or deleting a film never changes a photo. The alternative, one entry that is overwritten, would silently change old photos | Tested; phone |
 | `Films`: `real`, `rebuilt`, `mine`, `stored`; `Look.of`, `MADE`, `read` | Photos from before 0.8 move to the films' new settings where you had not chosen others. Pictures already saved count as made with the older film, so saving again never replaces them | Tested |
-| `FilmMaker`, `Lab`: `mark`, `turn`, `set`, `undo`, `run`, `attempt`, `save`, `close`; `Knob`, `Pick`, `Chip`, `even`, `percent`, `signed`, `layerKnobs`, `layerPicks`, `printPicks`, `lamp`, `paper`, `peak`, `spectral` | Your own photo on top, one ring, one row of values as in the editor, so nothing new has to be learnt. Every property of the engine is there; crystals change grain and speed together, as in real film. Hold the photo to see the film before | Tested; phone |
+| `FilmMaker`, `Lab`: `mark`, `turn`, `set`, `undo`, `run`, `attempt`, `save`, `close`; `Knob`, `Pick`, `Chip`, `even`, `percent`, `signed`, `layerKnobs`, `layerPicks`, `printPicks`, `lamp`, `paper`, `peak`, `spectral` | Your own photo on top; since 0.10 smaller, with all settings of a part below (see `Wheel`). Every property of the engine is there; crystals change grain and speed together, as in real film. Hold the photo to see the film before | Tested; phone |
 | `films` (`KamcigApp`) | Which films are still needed: by photos, finished pictures, presets, the camera | Tested |
 
 ## 8. The app (`android/`)
@@ -346,7 +346,7 @@ Kotlin and Jetpack Compose, Camera2, the C engine through a thin bridge. "Tested
 | Function | Why this way | Proof |
 |---|---|---|
 | `MainActivity`: `take`, `import`, `share`, `awake`, `askForNotifications`, `onKeyDown` | One window and a line of text for the place you are in, instead of a navigation library for four screens | Phone |
-| `CameraScreen`: `fire`, `caught`, `load`, `pick`; `Finder`, `Histogram`, `Running`, `Names`, `Latest`, `Shutter`, `Tag`, `roll`, `warm`, `room`, `locate` | Everything a professional camera offers on one row of values, one ring to turn them. The level reads the gravity sensor, which ignores hand shake | Phone: opens, switches lenses, takes and saves photos; the single controls **phone pending** |
+| `CameraScreen`: `fire`, `caught`, `load`, `pick`; `Finder`, `Histogram`, `Running`, `Names`, `Latest`, `Shutter`, `Tag`, `roll`, `warm`, `room`, `locate` | Five main values on one row, the rest in the Pro panel since 0.10, one ring to turn them. The gallery key opens the photo list. The level reads the gravity sensor, which ignores hand shake | Phone: opens, switches lenses, takes and saves photos; the single controls **phone pending** |
 | `Desk`: `mark`, `turn`, `set`, `undo`, `run`, `store`, `keep`, `close` | The picture follows the slider; steps the engine cannot keep up with are skipped. Edits are stored half a second after the last change | Phone |
 | `Editor`, `Dial`, `percent`, `Menu`, `FilmStrip`, `Viewer` | Half-size picture while you edit, real pixels as soon as you zoom in. All films at once under the photo, with your exposure | Phone; zoom and menu **phone pending** |
 | `Tab`, `Strip`, `dialsOf`, `Desk.paint`; `Viewer`: `onSlide`, `onPaint` | Film and filter share one strip and one row of dials, so nothing new has to be learnt. One finger moves the pattern or paints, two fingers still zoom | Drawn and tested on the PC; touch **phone pending** |

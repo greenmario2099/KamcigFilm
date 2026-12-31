@@ -2,7 +2,7 @@
 
 Left column: everything AaronFilm 0.2.23 for Android offers, read from its own screens on 29 December 2026. **Pro** marks its paid features. All of them are free and unlocked in our app.
 
-Status: ☐ to do · ◐ built and tested on the PC, not yet tried on the phone · ☑ seen working on a phone, the S23 Ultra unless noted. As of 30 December 2026 (version 0.10).
+Status: ☐ to do · ◐ built and tested on the PC, not yet tried on the phone · ☑ seen working on a phone, the S23 Ultra unless noted. As of 31 December 2026 (version 0.10, which has not run on a phone yet).
 
 ## Everything AaronFilm has
 
@@ -56,7 +56,7 @@ Status: ☐ to do · ◐ built and tested on the PC, not yet tried on the phone 
 | **Night photos from up to 12 frames**, by itself when it is dark; key "Frames" for 1, 4, 8 or 16 | You found AaronFilm and others better in low light. Compared with one frame, colour blotches are 1.7 to 4 times weaker on the S23 Ultra and 2.6 to 6.7 times on the S22, in simulation with their real noise | ☑ both phones, lying still; hand-held in real scenes ◐ |
 | Works on any phone that gives apps RAW pictures, from Android 10 on: the first start finds out how its graphics chip calculates right, and Settings can share a report if something looks wrong | You asked for it. The S24 Ultra showed only pure colours, because it reads textures wrong | ☑ S23 Ultra and S22 · ◐ S24 Ultra and all others |
 | Every look saved as a picture of its own | Trying a second film must not cost the first picture. "Replace the last saved picture" is in the menu | ☑ |
-| **Make your own films**, or copy and change the ones that are there: 1 to 6 layers; for each one the light it sees, speed, contrast, dye, crystals, dye clouds, scatter, glow, and how it holds the others back; film base, negative size, loaded back to front, green tint of neon light; 14 real papers and the enlarger's filters | You asked for it. Your own photo changes live while you turn a ring. Changing or deleting a film never changes a photo taken with it | ☑ |
+| **Make your own films**, or copy and change the ones that are there: 1 to 6 layers; for each one the light it sees, speed, contrast, dye, crystals, dye clouds, scatter, glow, and how it holds the others back; film base, negative size, loaded back to front, green tint of neon light; 14 real papers, two ways to look at slides, and the enlarger's filters. All settings of a part in one list with rings and wheels | You asked for it. Your own photo changes live while you turn a ring. Changing or deleting a film never changes a photo taken with it | ☑ |
 | All films made of physical properties, without corrections afterwards | You asked for it. Every number has a source or is marked as an estimate: [film_physics.txt](results/evidence/film_physics.txt). Pro 400H has its real fourth layer, Mono is Tri-X on real black-and-white paper, Redscale is Gold 200 loaded back to front | ☑ |
 | **Angels 500T and Angels Mono**, after the film "Fallen Angels": green neon rooms, amber lamps, deep black; and its spoiled black-and-white scenes | You asked for it. Fujifilm's 500 ISO cinema film of 1995 on Fujifilm's cinema print film, colours checked against 59 frames: [angels.txt](results/evidence/angels.txt), [pictures](results/angels.jpg). Made for the night; by day turn the light up by 1 to 2 stops | ◐ |
 | **Velvia 100 and Provia 100F**, slide films without paper | You asked for them: [slides.txt](results/evidence/slides.txt), [pictures](results/slides.jpg) | ◐ |
@@ -69,6 +69,8 @@ Status: ☐ to do · ◐ built and tested on the PC, not yet tried on the phone 
 | Focus peaking and magnifier, histogram, overexposure warning, grid, level | The aids that make manual settings usable | ☑ histogram, grid, level · ◐ the others |
 | Bracketing, burst, interval shots, self-timer | Several exposures of one scene, one of which will be right | ◐ |
 | Before/after by holding the photo | Faster than a separate "show original" screen | ◐ |
+| Five main settings in the camera, everything else in the Pro panel | You asked for it. The Pro key counts what is switched on | ◐ |
+| The photo list keeps its place, and the camera's gallery key opens it | You asked for it | ◐ |
 | Presets, and copy a look to many photos | Saves repeating the same edits | ◐ |
 | Batch import and batch export | One tap for a whole evening | ◐ |
 | Grain, punch and halation sliders | Taste differs. Punch goes beyond AaronFilm's contrast and colour, grain down to real film or none | ☑ |
@@ -79,7 +81,7 @@ Status: ☐ to do · ◐ built and tested on the PC, not yet tried on the phone 
 | Low-storage warning | The S23 Ultra has about 21 GB free | ◐ |
 | Volume button as shutter | Steadier night shots | ◐ |
 | Packed originals | A 25 MB original could take half | ☐ |
-| Print on paper or flat scan | The same negative printed or scanned flat | ☐ partly there: Punch 0 is the natural print |
+| Print on paper or flat scan | The same negative printed or scanned flat | ☐ partly there: Punch 0 is the natural print. Idea: [PLAN_SCAN.md](PLAN_SCAN.md) |
 | **Nine lens filters after the video "Strange Filters":** polariser, CD case, screen protector, plastic sleeve and five two-colour filters; live in the viewfinder, with every film | You asked for them. They change the light before the film sees it, so grain, glow and HDR export follow by themselves | ◐ |
 | Turn, thickness or tint, strength; move the pattern with a finger; works on sky, water or everything shiny | A real filter is turned and tilted too | ◐ |
 | Brush for the filter | The app guesses where the sky is. You have the last word | ◐ |

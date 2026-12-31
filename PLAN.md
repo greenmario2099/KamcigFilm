@@ -1,20 +1,20 @@
 # Plan: a private film simulator for Android phones, built to beat AaronFilm
 
-Updated 30 December 2026. Meant for any phone that gives apps RAW pictures; built and measured on a Galaxy S23 Ultra and a Galaxy S22 (Exynos).
+Updated 31 December 2026. Meant for any phone that gives apps RAW pictures; built and measured on a Galaxy S23 Ultra and a Galaxy S22 (Exynos).
 
 ## 1. Where it stands
 
-**The app exists and runs on the S23 Ultra.** The viewfinder shows the film live on all five lenses, photos are developed and saved by themselves, and every edit is live. Version 0.6.1 is installed there. Version 0.10 adds slide films, film sharing and a new film creator. Version 0.9 adds two films after "Fallen Angels". Version 0.8 makes every film from physical properties and lets you make your own. Version 0.7 made the app fit for other phones: a Galaxy S24 Ultra had shown only pure colours. The repair is proven on the PC with the fault recreated, not yet on that phone ([evidence](results/evidence/any_phone.txt)).
+**The app exists and runs on the S23 Ultra.** The viewfinder shows the film live on all five lenses, photos are developed and saved by themselves, and every edit is live. Version 0.9 is installed there; 0.10 is finished on the PC and has not run on a phone yet. Version 0.10 adds slide films, film sharing and a new film creator. Version 0.9 adds two films after "Fallen Angels". Version 0.8 makes every film from physical properties and lets you make your own. Version 0.7 made the app fit for other phones: a Galaxy S24 Ultra had shown only pure colours. The repair is proven on the PC with the fault recreated, not yet on that phone ([evidence](results/evidence/any_phone.txt)).
 
 | Your requirement | Result | Status |
 |---|---|---|
-| Quality at least as good as AaronFilm, ideally clearly better | Same look (1.3 units apart in the forest photo, 1 = just visible) with finer detail: at least as good on 5 of 5 detail measures. Our own films also have truer colour: 8 of 9 measures | Met on the test chart and three photos |
+| Quality at least as good as AaronFilm, ideally clearly better | Same look (1.3 units apart in the forest photo, 1 = just visible) with finer detail: at least as good on 5 of 5 detail measures. Our own films also have truer colour: 8 of 9 measures | Met on the test chart and three photos with version 0.6.1 or earlier; not scored again since the films were rebuilt in 0.8 |
 | At least 50 times faster | A complete photo takes 0.21-0.29 s on the S23 Ultra, AaronFilm at best 57.3 s: about 200 times faster | Met, measured on the phone with whole pictures |
 | Every function proven and documented | [DECISIONS.md](DECISIONS.md) | Done for engine and app; nine entries still need the phone |
 | All AaronFilm features, Pro included, plus useful extras | [FEATURES.md](FEATURES.md) | All built except reminders; about half seen working on the phone |
 | Full manual mode, long exposures | Real 30 s on every lens | Long exposures proven; the rings still to be tried by hand |
 
-Pictures: [comparison page](results/compare/index.html) with sliders, close-ups and all 15 films. Numbers: [quality score](results/quality_score.md) and [AaronFilm baseline](results/aaronfilm_baseline.md).
+Pictures: [comparison page](results/compare/index.html) with sliders, close-ups and the 15 films of version 0.7. Newer films: [Angels](results/angels.jpg), [slides](results/slides.jpg). Numbers: [quality score](results/quality_score.md) and [AaronFilm baseline](results/aaronfilm_baseline.md).
 
 ## 2. The two gates
 
@@ -31,7 +31,7 @@ The one lost measure of our own films is false colour from detail finer than a p
 2. **Rebuild colour** from the sensor mosaic and remove false colour.
 3. **Expose the film:** camera colour becomes light in the three film layers. It spreads in the emulsion and returns from the film base as halation.
 4. **Develop:** published film curves set the dye, colour couplers link the layers, and Kodak's measured granularity sets the grain.
-5. **Print and save:** the negative is printed on real print film or paper and saved as a full-colour, wide-gamut JPEG.
+5. **Print and save:** the negative is printed on real print film or paper, or looked at directly if it is a slide, and saved as a full-colour, wide-gamut JPEG.
 
 It is fast because the dye in a pixel is the sum of hundreds of crystals or more, so one random draw per layer describes it as well as simulating each crystal. The grain microscope makes individual crystals only where you look.
 
@@ -68,8 +68,13 @@ Wanted, but not started.
 | What | What is known | First step |
 |---|---|---|
 | **50 MP RAW** on the S23 Ultra, and on other phones that offer it. Shelved by you on 30 December 2026 | Samsung tells other apps only of 12 MP. Its own entries list a stream of 8160 x 6120 for the main lens; it had also hidden the 30 s shutter there, and that worked. Whether another app may open it is untested. The engine develops up to 16.8 MP at once, larger files are made four times smaller | Try to open the stream with the S23 Ultra connected. If it works: develop in pieces so that all 50 MP reach the picture, and look at whether the RAW is a real Bayer mosaic or groups of 2 x 2 pixels |
-| Try 0.7 on a real S24 Ultra | The fault is recreated only on the PC | Install it, then share the phone report from Settings |
+| Try the current version on a real S24 Ultra | The fault is recreated only on the PC | Install it, then share the phone report from Settings |
 | Portra 160, 400, 800, Gold 200 and Ektar 100 again | Set aside on 30 December 2026, because they looked too much alike | Make them from recipes with real differences: their own curves, grain and dyes on Portra Endura, and see whether they are far enough apart |
+| **Digital camera section** with looks of brands such as Hasselblad and Sony. Your plan for a later version | Neither SOLBE nor spektrafilm helps here. Such a look is how a brand turns sensor data into colour and contrast; it has to be measured from photos that exist both as RAW and as the camera's own JPEG | Choose the first cameras and look for such pairs |
+| **Famous lens looks.** Your plan for a later version | SOLBE traces light through lens shapes from patents; the method can be used, not its code (GPL). Dark corners, tint, haze and soft corners need no distances; background blur needs an estimated distance map (Depth Anything 3 Small may be used, Apple's Depth Pro 2 is for research only) | Start with what needs no distances |
+| Mist filters (Black Pro-Mist, CineBloom, Glimmerglass) | Proposed, not chosen. A rough preview looked good; strengths have no published source yet | Find measured values |
+| Scan the negative instead of printing it | [PLAN_SCAN.md](PLAN_SCAN.md): one rough trial, not approved | Settle white balance and curve in Python, then show pictures |
+| Slide films with more than three layers | Strong colours are 13 of 255 off ([evidence](results/evidence/slides.txt)) | Give that path a table made for slides |
 | A way for phones that give apps no RAW | They can only import DNG files now | Decide whether finished camera pictures are good enough as a source |
 
 ## 6. Technology
@@ -89,7 +94,7 @@ Kotlin and Jetpack Compose for the screens, Camera2 for direct control of RAW an
 ## 8. Rules we keep
 
 - No decompiling of AaronFilm, and our own name, icons and artwork.
-- Film data from Spektrafilm is CC BY-SA, which is fine while the app stays with you. Sharing the app would need another look at this.
+- Film data from Spektrafilm is CC BY-SA, which is fine while the app stays with you. Sharing the app would need another look at this. The code of Spektrafilm and SOLBE is GPL: ideas may be used, code not copied.
 - On your phones: only our own app and temporary test files, which are removed again.
 
 ## 9. Commands
@@ -97,7 +102,8 @@ Kotlin and Jetpack Compose for the screens, Camera2 for direct control of RAW an
 | To do this | Run |
 |---|---|
 | Build everything | `engine/build.sh` |
-| Rebuild the film stocks | `python engine/film/build_assets.py` |
+| Rebuild the films | `python engine/film/library.py`, then in `engine`: `build/makefilm.exe assets/library.bin assets/stocks` |
+| Rebuild the five set-aside films and "No film" | `python engine/film/build_assets.py` |
 | Score quality against AaronFilm | `python engine/tests/score.py results/compare/full/chart_ours.jpg results/compare/full/chart_night500.jpg testdata/aaronfilm/chart.jpg` |
 | Compare the phone's pictures with the PC's | `engine/tests/check_phone.sh` |
 | Time complete photos on a connected phone | `engine/phone.sh` |
