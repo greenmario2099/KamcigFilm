@@ -1,0 +1,22 @@
+VELVIA 100 AND PROVIA 100F: slide film, looked at without paper
+
+1. HOW IT WORKS. Slide film is developed twice. The first developer turns the exposed crystals into silver; the second makes dye from all that are left. So dye = all there can be, less the silver.
+   Our layers, their curves, grain and scatter count that silver and stay as they are for negatives; only the last step differs: instead of exposing paper, the light of a lamp goes through
+   the film into the eye (`slide` in maker.py, kind 3 and 4 in maker.h). No shader changed. "Projector": seen in the dark, adapted to a screen like cinema prints. "Light table": as it is, harder (Punch 100 %).
+
+2. WHERE THE NUMBERS COME FROM
+   sensitivity, curves, dyes   Fujifilm's data sheets as read by Spektrafilm 0.3.3 (CC BY-SA 4.0)
+   exposure                    data sheets: density 1.0 at log H = -1, which is a grey card at ISO 100. The imported curves were too bright: speed set by -0.53 (Velvia) and -0.50 stops (Provia)
+   sharpness                   MTF curves of both data sheets, read by eye; Provia's ends at 60 cycles/mm, the rest is continued
+   grain                       RMS 8 for both (Velvia: sheet; Provia: Fujifilm states 8 in its material). Shared among the layers 1.48 : 1 : 2.25 as on Ektachrome 5294, according to SOLBE's reading of Kodak's sheet
+   film base                   127 um triacetate (Velvia; taken for Provia too)
+   ESTIMATES                   how strongly the layers hold each other back (Spektrafilm's, marked there as "eyeballed"); how grain changes with density; glow, taken from other films with a layer against halation
+
+3. EXACTNESS. A slide spans twice the densities of a negative. The colour table has 49 steps instead of 33 for these films: 95 % of test colours within 2.7 (Velvia) and 2.0 of 255 (light table 3.3 and 2.6);
+   with 33 steps it was 4.8 and 3.4. The rest are colours a screen cannot show anyway. Such a film takes 63 ms instead of 37 to calculate on the PC, and 1.9 MB instead of 0.6.
+   Not good: a slide film with a fourth layer added in the film creator, 13 of 255 off in strong colours (median 2.6), because the path for more than three layers was made for paper.
+
+SOURCES
+   Velvia 100, AF3-202E: https://archive.org/download/manualsonline-id-8a2be063-a576-9414-fd21-a085127eed70/8a2be063-a576-9414-fd21-a085127eed70.pdf
+   Provia 100F, 163AR0129B: https://asset.fujifilm.com/www/jp/files/2025-09/4fc51a5c0951d8692af25e0792e464de/datasheet_provia100f_01.pdf
+   Spektrafilm: https://github.com/andreavolpato/spektrafilm    SOLBE: https://github.com/shibten/SOLBE

@@ -8,6 +8,8 @@ FILMS = [
     ("cine500", "Cinema 500T", "kodak_vision3_500t", 3200, PREMIER, .105, (.011, .003, .0001), ""),
     ("day250", "Daylight 250D", "kodak_vision3_250d", 5500, PREMIER, .105, (.011, .003, .0001), ""),
     ("day50", "Daylight 50D", "kodak_vision3_50d", 5500, PREMIER, .105, (.011, .003, .0001), ""),
+    ("velvia100", "Velvia 100", "fujifilm_velvia_100", 5500, "slide_projector", 10 ** -.85, (.011, .003, .0001), "slide"),
+    ("provia100", "Provia 100F", "fujifilm_provia_100f", 5500, "slide_projector", 10 ** -.85, (.011, .003, .0001), "slide"),
     ("fuji200", "Fuji C200", "fujifilm_c200", 5500, FUJI, .17, (.03, .008, .0003), ""),
     ("fuji400h", "Fuji Pro 400H", "fujifilm_pro_400h", 5500, FUJI, .17, (.022, .006, .0002), ""),
     ("angels500", "Angels 500T", "fujifilm_f500", 3200, "fujifilm_fcp", .09, (.05, .05, .05), "angels"),      # after Fallen Angels (1995); glow: the old wide-angle lens with its attachment, colourless
@@ -15,7 +17,8 @@ FILMS = [
     ("mono400", "Mono 400", "kodak_vision3_500t", 5500, GRADE2, .17, (.02, .02, .02), "mono"),
     ("inverse500", "Inverse 500T", "kodak_vision3_500t", 3200, PREMIER, .105, (.0001, .003, .011), "inverse"),
 ]
-ISO = dict(twilight640=640, night500=500, cine500=500, day250=250, day50=50, fuji200=200, fuji400h=400, mono400=400, inverse500=500, redscale=200, angels500=500, angelsmono=500)
+SLIDES = dict(velvia100=10 ** -.85, provia100=10 ** -.85)      # brightness of middle grey on the slide. Data sheets: density 1.0 at log H = -1, the exposure of a grey card at ISO 100, of which 0.15 is clear film
+ISO = dict(velvia100=100, provia100=100, twilight640=640, night500=500, cine500=500, day250=250, day50=50, fuji200=200, fuji400h=400, mono400=400, inverse500=500, redscale=200, angels500=500, angelsmono=500)
 BARE, BACK = (.47, .07, .004), (.47, .04, .004)      # Twilight and Redscale; no layer against halation at all: measured around lamps in AaronFilm's Twilight; its halo is that of a 125 um base
 def solved(name, glow, crystal=1.):
     """a film from physical.json: curves solved from the grey scale it has to have, everything else real or fitted"""
@@ -34,11 +37,19 @@ def neon(r, colour):
     r["light"] = 4200; r["tint"] = NEON if colour else (0., 0., 0.); f = m.build(r); S = f["sees"] / sp.planck(4200.)[:, None]; eye = sp.cmf()[:, 1]; W = sp.planck(4200.); gain = (me.F2 @ S) / (me.F2 @ eye) * (W @ eye) / (W @ S); lamp = f["lamp_gain"]; del r["tint"]
     for l, g in zip(r["layers"], gain): l["speed"] += float(np.log2(g))
     r["tint"] = (lamp - m.build(r)["lamp_gain"] + DARK).tolist()      # as what is added to a neutral print, so that brightness and another paper can still be chosen
+def slide(r):
+    """No filters between lamp and slide. All layers get the same change of speed, until middle grey is as dense as the data sheet says (Spektrafilm's curves lie 0.9 stops off)"""
+    r["lamp"] = [0., 0., 0.]; a, b = -3., 3.
+    for _ in range(24):
+        c = (a + b) / 2
+        for l in r["layers"]: l["speed"] = c
+        f = m.build(r); y = 10 ** f["paper_at"](np.array([[np.interp(0, m.GRID, f["D"][:, k]) for k in range(3)]]))[0, 1]; a, b = (c, b) if y < r["mid"] else (a, c)
 def all():
     o = []
     for file, name, prof, light, paper, mid, glow, special in FILMS:
         if special == "solved": r = solved(file, glow)
         else: r = me.film(file, prof, paper, light, glow, special); r.update(print_contrast=1., mid=mid)
+        if special == "slide": slide(r)      # looked at as it is: clear film is white, and grey has the tint the film gives it
         if special.startswith("angels"): neon(r, special == "angels"); r.update(tinted=True, mood=.3)
         o.append((file, name, r))
     t = solved("twilight640", BARE); t["fixed"] = True; t["grain"] = ph.GRAIN["twilight640"][0]; o.insert(0, ("twilight640", "Twilight 640T", t)); b = solved("redscale", BACK); b["fixed"] = True; b["grain"] = ph.GRAIN["redscale"][0]; o.append(("redscale", "Redscale", b))

@@ -23,7 +23,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -59,7 +61,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalFoundationApi::class)
-@Composable fun Photos(app: KamcigApp, onOpen: (String) -> Unit, onCamera: () -> Unit, onSettings: () -> Unit, onShare: (List<String>) -> Unit, onImport: (List<android.net.Uri>) -> Unit, say: (String) -> Unit) {
+@Composable fun Photos(app: KamcigApp, onOpen: (String) -> Unit, onCamera: () -> Unit, onSettings: () -> Unit, onShare: (List<String>) -> Unit, onImport: (List<android.net.Uri>) -> Unit, say: (String) -> Unit, list: LazyGridState = rememberLazyGridState()) {
     var picked by remember { mutableStateOf(setOf<String>()) }; var sure by remember { mutableStateOf(false) }; val photos = app.library.photos; val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) onImport(it) }
     fun choose() = open.launch(arrayOf("image/x-adobe-dng", "image/dng", "image/*", "application/octet-stream"))
     fun flip(id: String) { picked = if (id in picked) picked - id else picked + id }
@@ -77,7 +79,7 @@ import kotlinx.coroutines.withContext
         if (photos.isEmpty()) Column(Modifier.weight(1f).fillMaxWidth().padding(32.dp), Arrangement.Center, Alignment.Start) {
             Text("No photos yet", Type.title); Text("Take one with the camera, or import RAW files (DNG) from your phone. Originals are never changed.", Type.body, Modifier.padding(top = 8.dp, bottom = 20.dp), Ink.soft)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { MainKey("Open camera", onClick = onCamera); SideKey("Import") { choose() } }
-        } else LazyVerticalGrid(GridCells.Adaptive(112.dp), Modifier.weight(1f), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        } else LazyVerticalGrid(GridCells.Adaptive(112.dp), Modifier.weight(1f), list, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(photos, key = { it.id }) { p -> Frame(app, p, p.id in picked, picked.isNotEmpty(), Modifier.combinedClickable(onClickLabel = "Open", onLongClickLabel = "Choose", onLongClick = { flip(p.id) }) { if (picked.isEmpty()) onOpen(p.id) else flip(p.id) }) }
         }
         if (sure) Row(Modifier.fillMaxWidth().background(Ink.raised).padding(16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {

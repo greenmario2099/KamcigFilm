@@ -10,7 +10,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.runtime.key
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -95,15 +101,17 @@ class Lab(private val app: KamcigApp, private val id: String) {
     }
     private suspend fun attempt(what: suspend () -> Unit) = try { what() } catch (e: CancellationException) { throw e } catch (e: Exception) { problem = e.message ?: "This film cannot be shown" }
     /** Keeps the film and puts it into the photo. [new]: beside the one it came from, otherwise in its place. */
-    fun save(new: Boolean): Film { val f = Cabinet.save(name.trim().ifEmpty { "My film" }.take(30), recipe, from.id.takeIf { mine && !new }); app.library.change(id) { it.copy(look = it.look.on(f), version = it.version + 1) }; app.thumbs(listOf(id)); return f }
+    fun save(new: Boolean): Film { val f = Cabinet.save(name.trim().ifEmpty { "My film" }.take(30), recipe, from.id.takeIf { mine && !new }); if (mine && !new) app.settings.renamed(from.id, f.id); app.library.change(id) { it.copy(look = it.look.on(f), version = it.version + 1) }; app.thumbs(listOf(id)); return f }
     fun close() = Cabinet.tidy(app.films())
     companion object { const val FILM = 6; const val PRINT = 7 }
 }
 
 /** One property on a ring. [every]: which notches get a long line. */
 internal class Knob(val name: String, val help: String, val count: Int, val at: (Recipe) -> Int, val put: (Recipe, Int) -> Recipe, val every: Int = 10, val text: (Recipe) -> String)
-/** A property with a few fixed choices. */
-internal class Pick(val name: String, val text: (Recipe) -> String, val next: (Recipe) -> Recipe)
+/** A property with a few fixed choices, all of them on one wheel. */
+internal class Pick(val name: String, val help: String, val options: List<String>, val at: (Recipe) -> Int, val put: (Recipe, Int) -> Recipe) { fun text(r: Recipe) = options.getOrElse(at(r)) { "" } }
+/** Settings that belong together. */
+internal class Section(val title: String, val picks: List<Pick>, val knobs: List<Knob>)
 private fun even(name: String, help: String, from: Float, to: Float, step: Float, every: Int, get: (Recipe) -> Float, put: (Recipe, Float) -> Recipe, text: (Float) -> String) =
     Knob(name, help, ((to - from) / step).roundToInt() + 1, { ((get(it) - from) / step).roundToInt().coerceIn(0, ((to - from) / step).roundToInt()) }, { r, i -> put(r, from + i * step) }, every) { text(get(it)) }
 private fun percent(v: Float) = "${(100 * v).roundToInt()}%"
@@ -124,7 +132,8 @@ internal fun layerKnobs(r: Recipe, k: Int): List<Knob> = buildList {
     else add(even("Colour", "Moves what the layer sees towards blue or red", -120f, 120f, 2f, 10, { it.of(k, At.SHIFT) }, { q, v -> q.with(k, At.SHIFT, v) }) { signed(it, 0) + if (it == 0f) "" else " $NM" })
     add(even("Contrast", "How steeply its dye grows with light", .3f, 3f, .05f, 10, { it.of(k, At.CONTRAST) }, { q, v -> q.with(k, At.CONTRAST, v) }, ::percent))
     add(even("Density", "How much dye it can form at most", 0f, 3f, .05f, 10, { it.of(k, At.DENSITY) }, { q, v -> q.with(k, At.DENSITY, v) }, ::percent))
-    if (dye) { add(even("Dye colour", "The light its dye swallows in the negative", 380f, 740f, 5f, 4, { it.of(k, At.DYE_PEAK) }, { q, v -> q.with(k, At.DYE_PEAK, v) }) { "${it.roundToInt()} $NM" }); add(even("Dye width", "Narrow dyes are pure, wide ones grey", 20f, 300f, 5f, 4, { it.of(k, At.DYE_WIDE) }, { q, v -> q.with(k, At.DYE_WIDE, v) }) { "${it.roundToInt()} $NM" }) }
+    if (dye && r.of(k, At.DYE_WIDE) > 1000) Unit      // silver is grey, whatever its colour is set to
+    else if (dye) { add(even("Dye colour", "The light its dye swallows in the negative", 380f, 740f, 5f, 4, { it.of(k, At.DYE_PEAK) }, { q, v -> q.with(k, At.DYE_PEAK, v) }) { "${it.roundToInt()} $NM" }); add(even("Dye width", "Narrow dyes are pure, wide ones grey", 20f, 300f, 5f, 4, { it.of(k, At.DYE_WIDE) }, { q, v -> q.with(k, At.DYE_WIDE, v) }) { "${it.roundToInt()} $NM" }) }
     else add(even("Dye colour", "Moves the light its dye swallows", -80f, 80f, 2f, 10, { it.of(k, At.DYE_SHIFT) }, { q, v -> q.with(k, At.DYE_SHIFT, v) }) { signed(it, 0) + if (it == 0f) "" else " $NM" })
     add(even("Dye strength", "How deep the colour of the dye is", 0f, 2.5f, .05f, 10, { it.of(k, At.DYE_AMOUNT) }, { q, v -> q.with(k, At.DYE_AMOUNT, v) }, ::percent))
     add(Knob("Crystals", "Width of the silver crystals. Twice as wide: coarser grain, two stops faster", 49, { (8 * log2(it.of(k, At.CRYSTAL) / it.of(k, At.CRYSTAL0))).roundToInt().coerceIn(-24, 24) + 24 }, { q, i -> q.with(k, At.CRYSTAL, Recipe.notch(q.of(k, At.CRYSTAL0), i - 24)) }, 8) { "%.2f µm".format(it.of(k, At.CRYSTAL)) })
@@ -137,16 +146,24 @@ internal fun layerKnobs(r: Recipe, k: Int): List<Knob> = buildList {
     add(even("Glow", "Light that comes back from the film base: the red halo around lamps", 0f, 1f, .01f, 10, { it.of(k, At.HALATION) }, { q, v -> q.with(k, At.HALATION, v) }, ::percent))
     for (j in 0 until r.layers) add(even(if (j == k) "Holds itself" else "Holds layer ${j + 1}", if (j == k) "Holds itself back while developing: sharper edges, softer contrast" else "Holds another layer back while developing: purer colours", 0f, 1.5f, .02f, 10, { it.holds(k, j) }, { q, v -> q.holding(k, j, v) }) { "%.2f".format(it) })
 }
-internal fun layerPicks(r: Recipe, k: Int, p: Parts): List<Pick> {
-    val base = p.base.getOrElse(r[At.BASE].toInt()) { "kodak_vision3_500t" }
+/** [first]: the film as it was before you changed it. Layers of its own, measured or solved, stay on the wheel while you try others. */
+internal fun layerPicks(r: Recipe, k: Int, p: Parts, first: Recipe): List<Pick> {
+    val base = p.base.getOrElse(r[At.BASE].toInt()) { "kodak_vision3_500t" }; val special = listOf("fuji400h/cyan", "mono400/silver")
     fun sees(q: Recipe) = p.sens.getOrElse(q.of(k, At.SENS).toInt()) { "" }
     fun dye(q: Recipe) = p.dye.getOrElse(q.of(k, At.DYE).toInt()) { "" }
-    // measured layers of this very film, one that sees everything, and a single band of colour
-    val light = COLOURS.map { "$base/$it" } + listOf("fuji400h/cyan", "mono400/silver") + if (sees(r).substringBefore('/') != base && sees(r) !in listOf("fuji400h/cyan", "mono400/silver")) listOf(sees(r)) else emptyList()
-    return listOf(Pick("Sees", { q -> if (q.of(k, At.PEAK) > 0) "One colour" else sees(q).substringAfter('/').let { if (it == "silver") "All" else it.replaceFirstChar(Char::uppercase) } }) { q ->
-            val i = if (q.of(k, At.PEAK) > 0) light.size else light.indexOf(sees(q)); val n = (i + 1) % (light.size + 1); if (n == light.size) q.with(k, At.PEAK, peak(q, k, p).coerceIn(380f, 740f)).with(k, At.WIDE, 60f) else q.with(k, At.PEAK, 0f).with(k, At.SHIFT, 0f).with(k, At.SENS, p.sens.indexOf(light[n]).toFloat()) },
-        Pick("Forms", { q -> if (q.of(k, At.DYE_PEAK) > 0) if (q.of(k, At.DYE_WIDE) > 1000) "Grey" else "One colour" else COLOURS.indexOf(dye(q).substringAfter('/')).let { DYES.getOrElse(it) { "Dye" } }.replaceFirstChar(Char::uppercase) }) { q ->
-            val now = if (q.of(k, At.DYE_PEAK) > 0) 3 else COLOURS.indexOf(dye(q).substringAfter('/')); val n = (now + 1) % 4; if (n == 3) q.with(k, At.DYE_PEAK, 545f).with(k, At.DYE_WIDE, 80f) else q.with(k, At.DYE_PEAK, 0f).with(k, At.DYE_SHIFT, 0f).with(k, At.DYE, p.dye.indexOf("$base/${COLOURS[n]}").toFloat()) })
+    val known = COLOURS.map { "$base/$it" } + special; val own = listOfNotNull(if (k < first.layers) sees(first) else null, sees(r)).distinct().filter { it !in known && it.isNotEmpty() }; val light = known + own
+    fun name(s: String) = s.substringAfter('/').let { if (it == "silver") "All" else it.replaceFirstChar(Char::uppercase) }
+    return listOf(
+        Pick("Sees", "Which light the layer answers to: that of a real film's layer, or one band of colour you choose", light.map { if (it in own) "${name(it)}, its own" else name(it) } + "One colour", { q -> if (q.of(k, At.PEAK) > 0) light.size else light.indexOf(sees(q)).coerceAtLeast(0) }) { q, n ->
+            if (n == light.size) { if (q.of(k, At.PEAK) > 0) q else q.with(k, At.PEAK, peak(q, k, p).coerceIn(380f, 740f)).with(k, At.WIDE, 60f) } else q.with(k, At.PEAK, 0f).with(k, At.SHIFT, 0f).with(k, At.SENS, p.sens.indexOf(light[n]).toFloat()) },
+        Pick("Forms", "The dye that grows in this layer", DYES.map { it.replaceFirstChar(Char::uppercase) } + "One colour" + "Grey", { q -> if (q.of(k, At.DYE_PEAK) > 0) if (q.of(k, At.DYE_WIDE) > 1000) 4 else 3 else COLOURS.indexOf(dye(q).substringAfter('/')).coerceAtLeast(0) }) { q, n ->
+            when (n) { 4 -> q.with(k, At.DYE_PEAK, 560f).with(k, At.DYE_WIDE, 6000f); 3 -> q.with(k, At.DYE_PEAK, 545f).with(k, At.DYE_WIDE, 80f); else -> q.with(k, At.DYE_PEAK, 0f).with(k, At.DYE_SHIFT, 0f).with(k, At.DYE, p.dye.indexOf("$base/${COLOURS[n]}").toFloat()) } })
+}
+/** Everything about a layer, in the order in which light and developer meet it. */
+internal fun layerSections(r: Recipe, k: Int, p: Parts, first: Recipe): List<Section> {
+    val knobs = layerKnobs(r, k); val (sees, forms) = layerPicks(r, k, p, first); fun of(vararg n: String) = knobs.filter { it.name in n }
+    return listOf(Section("Light", listOf(sees), of("Speed", "Colour", "Width", "Contrast")), Section("Dye", listOf(forms), of("Density", "Dye colour", "Dye width", "Dye strength")), Section("Crystals", emptyList(), of("Crystals", "Packing", "Mixture", "Dye clouds")),
+        Section("Scatter and glow", emptyList(), of("Scatter", "Haze", "Haze reach", "Glow")), Section("Holding back", emptyList(), knobs.filter { it.name.startsWith("Holds") }))
 }
 internal val filmKnobs = listOf(
     even("Balance", "The light in which white looks white on this film", 2000f, 10000f, 100f, 10, { it[At.LIGHT] }, { r, v -> r.with(At.LIGHT, v) }) { "${it.roundToInt()} K" },
@@ -164,24 +181,27 @@ internal val printKnobs = listOf(
     lamp(0, "Cyan–Red", "Colour filter in the enlarger"), lamp(1, "Magenta–Green", "Colour filter in the enlarger"), lamp(2, "Yellow–Blue", "Colour filter in the enlarger"))
 /** The enlarger's filters. Films that find their neutral grey by themselves keep doing so; the ring then adds to it. */
 private fun lamp(c: Int, name: String, help: String) = even(name, help, -1.5f, 1.5f, .01f, 10, { if (it[At.LAMP_SET] == 0f) 0f else it[At.LAMP + c] }, { r, v -> (if (r[At.LAMP_SET] == 0f) r.with(At.LAMP_SET, 2f) else r).with(At.LAMP + c, v) }) { signed(it, 2) }
-private val WIDTHS = listOf(36f to "35 mm", 56f to "6 × 4.5", 70f to "6 × 7", 12.5f to "Super 16", 24.9f to "Super 35")
+private val WIDTHS = listOf(12.5f to "Super 16", 21.95f to "Cinema 1.85", 24.9f to "Super 35", 36f to "35 mm", 56f to "6 × 4.5", 70f to "6 × 7")
 internal val filmPicks = listOf(
-    Pick("Negative", { r -> WIDTHS.minBy { abs(it.first - r[At.WIDTH]) }.second }) { r -> val i = WIDTHS.indices.minBy { abs(WIDTHS[it].first - r[At.WIDTH]) }; r.with(At.WIDTH, WIDTHS[(i + 1) % WIDTHS.size].first) },
-    Pick("Loaded", { r -> if (r[At.TURNED] > 0) "Back to front" else "Normal" }) { r -> if (r[At.TURNED] > 0) r.with(At.TURNED, 0f) else r.with(At.TURNED, 1f).let { if (it[At.ABSORB] == 0f) it.with(At.ABSORB, .9f).with(At.YELLOW, 1f).with(At.BLUE, 1.2f) else it } },
-    Pick("Green tint", { r -> if (r[At.PLAIN].toInt() and 2 != 0) "Kept" else "Removed" }) { r -> r.with(At.PLAIN, (r[At.PLAIN].toInt() xor 2).toFloat()) },      // of neon light, as far as Mood lets the light's colour through
-    Pick("Metering", { r -> if (r[At.AUTO] > 0) "Auto" else "As shot" }) { r -> r.with(At.AUTO, if (r[At.AUTO] > 0) 0f else 1f) })
+    Pick("Negative", "Size of the picture on the film. Smaller: coarser grain, wider glow", WIDTHS.map { it.second }, { r -> WIDTHS.indices.minBy { abs(WIDTHS[it].first - r[At.WIDTH]) } }) { r, i -> r.with(At.WIDTH, WIDTHS[i].first) },
+    Pick("Loaded", "Back to front, light reaches the red layer first, through the film base", listOf("Normal", "Back to front"), { r -> if (r[At.TURNED] > 0) 1 else 0 }) { r, i -> if (i == 0) r.with(At.TURNED, 0f) else r.with(At.TURNED, 1f).let { if (it[At.ABSORB] == 0f) it.with(At.ABSORB, .9f).with(At.YELLOW, 1f).with(At.BLUE, 1.2f) else it } },
+    Pick("Green tint", "The green of neon light: taken out, or kept as far as Mood lets the light's colour through", listOf("Removed", "Kept"), { r -> r[At.PLAIN].toInt() shr 1 and 1 }) { r, i -> r.with(At.PLAIN, ((r[At.PLAIN].toInt() and 2.inv()) or (i shl 1)).toFloat()) },
+    Pick("Metering", "Whether the app finds the exposure of each photo, or leaves it as shot", listOf("Auto", "As shot"), { r -> if (r[At.AUTO] > 0) 0 else 1 }) { r, i -> r.with(At.AUTO, 1f - i) })
+internal fun filmSections(r: Recipe) = listOf(Section("Film", filmPicks, filmKnobs)) + if (r[At.TURNED] > 0) listOf(Section("Back to front", emptyList(), turnedKnobs)) else emptyList()
 /** Papers by the names people know. */
-internal fun paper(id: String) = when (id) { "kodak_portra_endura" -> "Portra Endura"; "kodak_supra_endura" -> "Supra Endura"; "kodak_ultra_endura" -> "Ultra Endura"; "fujifilm_crystal_archive_typeii" -> "Crystal Archive"; "kodak_2383" -> "Cinema 2383"; "kodak_2393" -> "Premier 2393"; "fujifilm_fcp" -> "Fuji F-CP"; else -> if (id.startsWith("ilford_multigrade_")) "Black-white ${id.removePrefix("ilford_multigrade_")}" else id }
-internal fun printPicks(p: Parts) = listOf(At.PAPER0 to "Soft paper", At.PAPER1 to "Hard paper").map { (at, name) -> Pick(name, { r -> paper(p.paper.getOrElse(r[at].toInt()) { "" }) }) { r -> r.with(at, ((r[at].toInt() + 1) % p.paper.size).toFloat()) } } +
-    Pick("Filters", { r -> if (r[At.LAMP_SET] == 0f) "Neutral" else "By hand" }) { r -> if (r[At.LAMP_SET] == 0f) r.with(At.LAMP_SET, 2f) else r.with(At.LAMP_SET, 0f).with(At.LAMP, 0f).with(At.LAMP + 1, 0f).with(At.LAMP + 2, 0f) }
+internal fun paper(id: String) = when (id) { "kodak_portra_endura" -> "Portra Endura"; "kodak_supra_endura" -> "Supra Endura"; "kodak_ultra_endura" -> "Ultra Endura"; "fujifilm_crystal_archive_typeii" -> "Crystal Archive"; "kodak_2383" -> "Cinema 2383"; "kodak_2393" -> "Premier 2393"; "fujifilm_fcp" -> "Fuji F-CP"; "slide_projector" -> "Projector"; "slide_table" -> "Light table"; else -> if (id.startsWith("ilford_multigrade_")) "Black-white ${id.removePrefix("ilford_multigrade_")}" else id }
+internal fun printPicks(p: Parts): List<Pick> { val papers = p.paper.map(::paper)
+    return listOf(At.PAPER0 to "Soft paper", At.PAPER1 to "Hard paper").map { (at, name) -> Pick(name, if (at == At.PAPER0) "What the film is printed on while Paper is at 0%. Projector and Light table show it without paper, as a slide" else "What it is printed on while Paper is at 100%. Choose both as slide or both as paper", papers, { r -> r[at].toInt() }) { r, i -> r.with(at, i.toFloat()) } } +
+        Pick("Filters", "Neutral: grey stays grey. By hand: colour the print with the three rings below", listOf("Neutral", "By hand"), { r -> if (r[At.LAMP_SET] == 0f) 0 else 1 }) { r, i -> if (i == 1) { if (r[At.LAMP_SET] == 0f) r.with(At.LAMP_SET, 2f) else r } else r.with(At.LAMP_SET, 0f).with(At.LAMP, 0f).with(At.LAMP + 1, 0f).with(At.LAMP + 2, 0f) } }
+internal fun printSections(p: Parts): List<Section> { val (soft, hard, filters) = printPicks(p); return listOf(Section("Paper", listOf(soft, hard), printKnobs.take(2)), Section("Enlarger", listOf(filters), printKnobs.drop(2))) }
 
-@Composable fun FilmMaker(app: KamcigApp, id: String, onBack: () -> Unit, say: (String) -> Unit) {
-    val b = remember(id) { Lab(app, id) }; val p = Cabinet.parts; LaunchedEffect(b) { b.run() }; DisposableEffect(b) { onDispose { b.close() } }
-    var knob by remember { mutableIntStateOf(0) }; var leave by remember { mutableStateOf(false) }; val r = b.recipe; val part = b.part
+@Composable fun FilmMaker(app: KamcigApp, id: String, onBack: () -> Unit, onShare: (String, Recipe, Boolean) -> Unit = { _, _, _ -> }, say: (String) -> Unit) {
+    var sharing by remember { mutableStateOf(false) }; val b = remember(id) { Lab(app, id) }; val p = Cabinet.parts; LaunchedEffect(b) { b.run() }; DisposableEffect(b) { onDispose { b.close() } }
+    var leave by remember { mutableStateOf(false) }; val r = b.recipe; val part = b.part
     fun back() { if (b.changed && !leave) { leave = true; say("Not saved yet. Go back once more to leave it") } else onBack() }
     BackHandler { back() }; LaunchedEffect(r) { leave = false }
-    val knobs = when (part) { Lab.FILM -> filmKnobs + if (r[At.TURNED] > 0) turnedKnobs else emptyList(); Lab.PRINT -> printKnobs; else -> remember(r.layers, part, r.of(part, At.PEAK) > 0, r.of(part, At.DYE_PEAK) > 0) { layerKnobs(r, part) } }
-    val picks = when (part) { Lab.FILM -> filmPicks; Lab.PRINT -> printPicks(p); else -> layerPicks(r, part, p) }; val k = knobs[knob.coerceIn(knobs.indices)]
+    val sections = when (part) { Lab.FILM -> filmSections(r); Lab.PRINT -> remember(p) { printSections(p) }; else -> layerSections(r, part, p, b.first) }
+    val known = part >= At.MOST || part < b.first.layers      // a layer you added has nothing to go back to
     Column(Modifier.fillMaxSize().background(Ink.paper).statusBarsPadding().navigationBarsPadding()) {
         Bar {
             IconKey(Icons.AutoMirrored.Filled.ArrowBack, "Back", onClick = ::back)
@@ -190,25 +210,35 @@ internal fun printPicks(p: Parts) = listOf(At.PAPER0 to "Soft paper", At.PAPER1 
                 Text(if (b.mine) "Your film" else "Copy of ${b.from.name}", Type.small, lines = 1)
             }
             IconKey(UndoIcon, "Undo", enabled = b.undoable > 0) { b.undo() }
+            IconKey(Icons.Filled.Share, "Share this film") { sharing = !sharing }
             if (b.mine) IconKey(Icons.Filled.Delete, "Take this film off the shelf") { Cabinet.remove(b.from.id); say("${b.from.name} is gone from the list. Photos taken with it keep their look"); onBack() }
         }
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+        if (sharing) ShareKeys { onShare(b.name.trim().ifEmpty { "My film" }, b.recipe, it); sharing = false }
+        Box(Modifier.fillMaxHeight(.31f).fillMaxWidth()) {
             Viewer(b.picture, b.sharp, Modifier.fillMaxSize(), onHold = { b.before = it }, onNear = { b.near = it })
             if (b.before) Text("Before", Type.label, Modifier.align(Alignment.TopCenter).padding(12.dp).background(Ink.black.copy(alpha = .7f), RoundedCornerShape(4.dp)).padding(horizontal = 10.dp, vertical = 5.dp))
             b.problem?.let { Text(it, Type.body, Modifier.align(Alignment.Center).padding(32.dp).background(Ink.black.copy(alpha = .7f), RoundedCornerShape(4.dp)).padding(12.dp)) }
         }
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-            for (i in 0 until r.layers) Chip("Layer ${i + 1}", part == i, spectral(peak(r, i, p))) { b.part = i; knob = 0 }
-            if (r.layers < At.MOST) Chip("+", false, null, "Add a layer") { b.set(r.plus(part.coerceAtMost(r.layers - 1))); b.part = r.layers; knob = 0 }
-            Chip("Film", part == Lab.FILM, null) { b.part = Lab.FILM; knob = 0 }; Chip("Print", part == Lab.PRINT, null) { b.part = Lab.PRINT; knob = 0 }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp)) {
+                for (i in 0 until r.layers) Chip("${i + 1}", part == i, spectral(peak(r, i, p)), "Layer ${i + 1}") { b.part = i }
+                if (r.layers < At.MOST) Chip("+", false, null, "Add a layer") { b.set(r.plus(part.coerceAtMost(r.layers - 1))); b.part = r.layers }
+            }
+            Chip("Film", part == Lab.FILM, null) { b.part = Lab.FILM }; Chip("Print", part == Lab.PRINT, null) { b.part = Lab.PRINT }      // always in sight, however many layers there are
         }
-        Text(k.help, Type.small, Modifier.padding(horizontal = 20.dp).height(34.dp), lines = 2)
-        Ring(k.count, k.at(r), k.name, { k.text(k.put(r, it)) }, { b.turn(k.put(b.recipe, it)) }, home = if (part >= At.MOST || part < b.first.layers) k.at(b.first) else -1, mark = { it % k.every == 0 }, onStart = b::mark)
-        Row(Modifier.horizontalScroll(rememberScrollState()).height(56.dp).padding(horizontal = 8.dp)) {
-            picks.forEach { x -> ValueKey(x.name, x.text(r), false, changed = (part >= At.MOST || part < b.first.layers) && x.text(r) != x.text(b.first)) { b.set(x.next(r)) } }
-            knobs.forEachIndexed { i, x -> ValueKey(x.name, x.text(r), x === k, changed = (part >= At.MOST || part < b.first.layers) && x.at(r) != x.at(b.first)) { knob = i } }
-            if (part < At.MOST && r.layers > 1) ValueKey("This layer", "Remove", false) { b.set(r.minus(part)); knob = 0 }
-        }
+        key(part) { Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+            sections.forEach { g ->
+                Text(if (part < At.MOST && g === sections.first()) "Layer ${part + 1}: ${g.title.lowercase()}" else g.title, Type.head, Modifier.padding(start = 20.dp, top = 14.dp, bottom = 2.dp))
+                g.picks.forEach { x -> key(x.name) { val now = x.at(r); val home = if (known) x.at(b.first) else -1
+                    Setting(x.name, x.help, if (known && now != home) "was ${x.options.getOrElse(home) { "" }}" else "", known && now != home, { b.set(x.put(r, home)) }) { Wheel(x.options, now, x.name, { b.turn(x.put(b.recipe, it)) }, home = home, onStart = b::mark) } } }
+                g.knobs.forEach { x -> key(x.name) { val now = x.at(r); val home = if (known) x.at(b.first) else -1; fun step(d: Int) { val to = (now + d).coerceIn(0, x.count - 1); if (to != now) b.set(x.put(r, to)) }
+                    Setting(x.name, x.help, x.text(r), known && now != home, { b.set(x.put(r, home)) }) { Row(Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Step("−", "${x.name}, one step less", now > 0) { step(-1) }
+                        Ring(x.count, now, x.name, { x.text(x.put(r, it)) }, { b.turn(x.put(b.recipe, it)) }, Modifier.weight(1f), home = home, mark = { it % x.every == 0 }, tap = false, height = 48.dp, onStart = b::mark)
+                        Step("+", "${x.name}, one step more", now < x.count - 1) { step(1) } } } } }
+            }
+            if (part < At.MOST && r.layers > 1) SideKey("Remove this layer", Modifier.padding(start = 20.dp, top = 18.dp)) { b.set(r.minus(part)) }
+        } }
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 10.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             Text(if (!b.changed) "Change anything you like. Hold the photo to compare" else "${r.layers} ${if (r.layers == 1) "layer" else "layers"}, ${signed(Recipe.faster(r) - Recipe.faster(b.first))} stops", Type.small, Modifier.weight(1f), lines = 2)
             if (b.mine) SideKey("Save as new", enabled = b.changed) { val f = b.save(true); say("${f.name} is on the shelf"); onBack() }
@@ -216,6 +246,16 @@ internal fun printPicks(p: Parts) = listOf(At.PAPER0 to "Soft paper", At.PAPER1 
         }
     }
 }
+/** One setting: name and value above, its ring or wheel below. A tap on the name explains it, a tap on a changed value takes it back. */
+@Composable private fun Setting(name: String, help: String, value: String, changed: Boolean, onUndo: () -> Unit, control: @Composable () -> Unit) { var open by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+        Row(Modifier.fillMaxWidth().height(36.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).fillMaxHeight().clickable(onClickLabel = "Explain") { open = !open }, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Text(name, Type.label); androidx.compose.material3.Icon(Icons.Filled.Info, null, Modifier.size(14.dp), if (open) Ink.text else Ink.line) }
+            Row(Modifier.fillMaxHeight().clickable(enabled = changed, onClickLabel = "Take $name back", onClick = onUndo), verticalAlignment = Alignment.CenterVertically) { Text(value, Type.value, color = if (changed) Ink.hot else Ink.text, lines = 1) }
+        }
+        if (open) Text(help, Type.small, Modifier.padding(start = 20.dp, end = 20.dp, bottom = 4.dp)); control()
+    } }
+@Composable private fun Step(sign: String, spoken: String, on: Boolean, onClick: () -> Unit) = Box(Modifier.size(48.dp).clip(CircleShape).clickable(enabled = on, onClickLabel = spoken, role = Role.Button, onClick = onClick).clearAndSetSemantics { contentDescription = spoken; role = Role.Button; onClick(spoken) { if (on) onClick(); on } }, Alignment.Center) { Text(sign, Type.title, color = if (on) Ink.soft else Ink.line) }
 /** A part of the film to work on; the dot shows the light a layer sees. */
 @Composable private fun Chip(text: String, on: Boolean, dot: Color?, spoken: String = text, onClick: () -> Unit) = Row(Modifier.height(40.dp).background(if (on) Ink.raised else Color.Transparent, RoundedCornerShape(20.dp)).border(1.dp, if (on) Ink.hot else Ink.line, RoundedCornerShape(20.dp)).clickable(role = Role.Tab, onClickLabel = spoken, onClick = onClick).padding(horizontal = 14.dp).clearAndSetSemantics { selected = on; contentDescription = spoken; role = Role.Tab; onClick(spoken) { onClick(); true } }, Arrangement.spacedBy(7.dp), Alignment.CenterVertically) {
     if (dot != null) Box(Modifier.size(10.dp).background(dot, CircleShape)); Text(text, Type.label, color = if (on) Ink.text else Ink.soft) }

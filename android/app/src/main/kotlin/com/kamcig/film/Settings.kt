@@ -36,6 +36,12 @@ class Settings(context: Context) {
     var volumeShutter by flag(true)
     var haptics by flag(true)
     var frames by number(0)                    // RAW frames merged into one photo; 0 = as many as the light asks for
+    /** Films that do not appear in the pickers. The five that were set aside start hidden. */
+    var hidden: Set<String> by kept(Films.aside.map { it.id }.toSet(), { s -> s.split(' ').filter { it.isNotEmpty() }.toSet() }, { it.joinToString(" ") })
+    /** Films in the order you gave them; empty until you move one. */
+    var order: List<String> by kept(emptyList(), { s -> s.split(' ').filter { it.isNotEmpty() } }, { it.joinToString(" ") })
+    /** A changed film gets a new id. It keeps its place in the order. */
+    fun renamed(old: String, new: String) { if (old in order && old != new) order = (order - new).map { if (it == old) new else it } }
     /** Looks saved under a name. */
     var presets: List<Pair<String, Look>> by kept(emptyList(), { s -> val a = JSONArray(s); List(a.length()) { a.getJSONObject(it).run { getString("name") to Look.of(getJSONObject("look")) } } }, { l -> JSONArray(l.map { JSONObject().put("name", it.first).put("look", it.second.json()) }).toString() })
 }

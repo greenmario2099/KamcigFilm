@@ -69,6 +69,8 @@ object Films {
         real("cine500", "Cinema 500T", 3200, "Clean tungsten cinema film", 1f),
         real("day250", "Daylight 250D", 5500, "Cinema film for daylight", 1f),
         real("day50", "Daylight 50D", 5500, "Finest grain, made for sun", 1f),
+        real("velvia100", "Velvia 100", 5500, "Slide film for landscapes: deep, glowing colour", 0f),
+        real("provia100", "Provia 100F", 5500, "Slide film: clean, cool and true to life", 0f),
         real("fuji200", "Fuji C200", 5500, "Everyday Fuji green", 0f),
         real("fuji400h", "Fuji Pro 400H", 5500, "Cool and gentle, with a fourth layer", 0f),
         real("mono400", "Mono 400", 5500, "Black and white, like Tri-X", 0f),
@@ -84,6 +86,12 @@ object Films {
     /** Everything to choose from, "No film" last. */
     val all: List<Film> get() = built + own + plain
     val stored get() = built + resting + plain
+    /** Every film there is except "No film", in your order; those you never moved follow in the app's own. */
+    fun sorted(order: List<String>): List<Film> { val at = order.withIndex().associate { it.value to it.index }; return (built + own + resting).sortedBy { at[it.id] ?: Int.MAX_VALUE } }
+    val standard: List<Film> get() = built
+    val aside: List<Film> get() = resting
+    /** What the pickers show: every film you have not hidden, and [now], the one in use, so that a photo never loses sight of its own film. "No film" always comes last. */
+    fun choice(hidden: Set<String>, now: String, order: List<String> = emptyList()): List<Film> { val used = get(now).id; return sorted(order).filter { it.id !in hidden || it.id == used } + plain }
     /** Is this one of the films that were rebuilt from physical properties in version 0.8? */
     fun rebuilt(id: String) = built.any { it.id == id }
     /** [shelf]: your films to choose from. [known]: states that photos may name. */

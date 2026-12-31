@@ -1,1 +1,2 @@
-<resources><string name="app_name">Kamcig Film</string><string name="import_here">Develop with Kamcig Film</string></resources>
+<resources><string name="app_name">Kamcig Film</string><string name="import_here">Develop with Kamcig Film</string>    <string name="open_film">Open in Kamcig Film</string>
+</resources>

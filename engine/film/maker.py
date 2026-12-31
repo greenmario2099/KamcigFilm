@@ -54,18 +54,22 @@ def build(r):
     x0 = FINE[:, None] - frac @ K; D = np.stack([np.interp(GRID, FINE, frac[:, i]) for i in range(n)], 1); before = np.stack([np.interp(GRID, x0[:, i], frac[:, i]) for i in range(n)], 1)
     # Graininess: a density made of N equal grains varies by 1 / sqrt(N), and N per area = coverage / width^2. A wider spread of sizes means fewer, larger grains do the work.
     sigma = np.stack([np.interp(before[:, i] / max(l["density"], 1e-6), *sg_[i]) * np.sqrt(l["density"]) * l["roughness"] * l["crystal"] / l["crystal0"] / np.sqrt(l["coverage"]) * np.sqrt((1 + l["spread"]) / 1.35) for i, l in enumerate(L)], 1)
-    f = dict(n=n, sees=np.array(S).T, xyz2exp=np.array(S) @ BASIS, D=D, before=before, sigma=sigma, K=K, dye=np.array(dye).T, base=base, recipe=r); f.update(printing(f)); return f
+    f = dict(n=n, sees=np.array(S).T, xyz2exp=np.array(S) @ BASIS, D=D, before=before, sigma=sigma, K=K, dye=np.array(dye).T, base=base, top=frac[-1], recipe=r); f.update(printing(f)); return f
 
 LUMA = np.array([.2289746, .6917385, .0792869])
 class Print:
     """paper `paper`, printed so that its own middle exposure gives grey `mid`; harder paper turns around that point"""
-    def __init__(s, paper, mid, base):
+    def __init__(s, paper, mid, base, veil=0.):
+        s.slide = paper.startswith("slide")
+        if s.slide:      # no paper: you look at the film itself. Its layers count the silver of the first developer; dye forms where none was left, so there is `veil` (all the dye) less that much. "Exposure" is the light that reaches the eye, X Y Z
+            s.silver, s.cinema = False, paper == "slide_projector"; s.pr = dict(logE=np.array([0., 1.]), D=np.zeros((2, 3)), base=np.zeros(len(WL)), sens=np.zeros((len(WL), 3)), dye=np.zeros((len(WL), 3)))
+            white = np.array([.95047, 1, 1.08883]); cm = sp.cmf() * sp.planck(5400.)[:, None]; clear = 10 ** -base[:, None]; s.W = clear * cm / (clear * cm).sum(0) * white * 10 ** -np.reshape(veil, (-1, 1)); s.middle = np.log10(white * mid); return
         s.silver = paper.startswith("ilford"); s.cinema = paper.startswith(("kodak_23", "fujifilm_fcp")); pr = sp.profile(paper) if not s.silver else dict(sp.PAPERS[paper], base=np.full(len(WL), .05), sens=np.repeat(bell(480., 130.)[:, None], 3, 1), dye=np.eye(3)[np.r_[[0] * 27, [1] * 27, [2] * 27]] * 0 + 1 / 3); pr = {k: np.array(v) if k in ("logE", "D") else v for k, v in pr.items()}; s.pr = pr      # black-and-white paper holds silver, which is neutral, and sees blue and green
         lamp = sp.planck(3200. if paper == "kodak_2383" else 3000.); cm = sp.cmf() * sp.planck(5400.)[:, None]; s.pb = 10 ** -pr["base"]; white = np.array([.95047, 1, 1.08883]); s.cm = cm / (cm * s.pb[:, None]).sum(0) * white
         s.W = 10 ** -base[:, None] * lamp[:, None] * pr["sens"]; s.middle = st.least_squares(lambda e: (s.look(s.dev(e)) - white * mid) / (white * mid), np.array([np.interp(.75, pr["D"][:, c] + 1e-6 * np.arange(len(pr["logE"])), pr["logE"]) for c in range(3)])) if not s.silver else np.full(3, np.interp(-np.log10(mid), pr["D"][:, 0] + 1e-9 * np.arange(len(pr["logE"])), pr["logE"]))
-    def dev(s, le): return np.stack([np.interp(le[..., c], s.pr["logE"], s.pr["D"][:, c]) for c in range(3)], -1)
-    def look(s, d): return (s.pb * 10 ** -(d @ s.pr["dye"].T)) @ s.cm
-    def light(s, D, dye): return np.log10(np.maximum(np.exp(-np.log(10) * (D @ dye.T)) @ s.W, 1e-30))
+    def dev(s, le): return le if s.slide else np.stack([np.interp(le[..., c], s.pr["logE"], s.pr["D"][:, c]) for c in range(3)], -1)
+    def look(s, d): return 10 ** d if s.slide else (s.pb * 10 ** -(d @ s.pr["dye"].T)) @ s.cm
+    def light(s, D, dye): return np.log10(np.maximum(np.exp((1 if s.slide else -1) * np.log(10) * (D @ dye.T)) @ s.W, 1e-30))
     def show(s, le): v = s.look(s.dev(le)) @ st.P3.T; return st.for_screen(v, .6) if s.cinema else v
     def screen(s, D, dye, lamp, hard):
         """colour on the screen, not limited yet: linear Display P3"""
@@ -73,7 +77,7 @@ class Print:
 
 def printing(f):
     """the paper: light through all dyes -> exposure of its three layers -> colour on the screen. The lamp's filters make middle grey neutral, unless the recipe gives them (`lamp`)"""
-    r = f["recipe"]; q = Print(r["paper"], r["mid"], f["base"]); hard = r["print_contrast"]; Dm = np.array([np.interp(0, GRID, f["D"][:, i]) for i in range(f["n"])]); g = np.array(r["lamp"]) if r.get("lamp") is not None else q.middle - q.light(Dm[None], f["dye"])[0] + np.array(r.get("tint", (0, 0, 0))); at = lambda D: q.middle + hard * (q.light(np.asarray(D, float), f["dye"]) + g - q.middle)
+    r = f["recipe"]; q = Print(r["paper"], r["mid"], f["base"], f["dye"] @ f["top"]); hard = r["print_contrast"]; Dm = np.array([np.interp(0, GRID, f["D"][:, i]) for i in range(f["n"])]); g = np.array(r["lamp"]) if r.get("lamp") is not None else q.middle - q.light(Dm[None], f["dye"])[0] + np.array(r.get("tint", (0, 0, 0))); at = lambda D: q.middle + hard * (q.light(np.asarray(D, float), f["dye"]) + g - q.middle)
     black = float(q.show(at(np.full((1, f["n"]), -.05)))[0] @ LUMA); return dict(paper_at=at, screen=lambda le: st.encode(st.soft_gamut((q.show(le) - black) / (1 - black))), W=q.W, lamp_gain=g, middle=q.middle)
 
 def develop(E, f, pix=None, seed=None):

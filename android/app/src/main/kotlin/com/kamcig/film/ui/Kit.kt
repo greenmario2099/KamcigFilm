@@ -23,7 +23,13 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
@@ -95,22 +101,22 @@ val UndoIcon: ImageVector = ImageVector.Builder("Undo", 24.dp, 24.dp, 24f, 24f).
     Box(modifier.defaultMinSize(minHeight = 48.dp).clip(RoundedCornerShape(6.dp)).border(1.dp, Ink.line, RoundedCornerShape(6.dp)).press(enabled, text, onClick = onClick).padding(horizontal = 16.dp), Alignment.Center) { Text(text, Type.label.copy(fontSize = 16.sp), color = if (enabled) Ink.text else Ink.soft) }
 
 /** Name and current value of a setting. The one being turned is underlined in the accent colour. */
-@Composable fun ValueKey(name: String, value: String, active: Boolean, modifier: Modifier = Modifier, changed: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) =
-    Column(modifier.defaultMinSize(minWidth = 64.dp, minHeight = 52.dp).press(enabled, name, Role.Tab, onClick).padding(horizontal = 10.dp, vertical = 5.dp).clearAndSetSemantics { contentDescription = "$name $value" }, horizontalAlignment = Alignment.CenterHorizontally) {
+@Composable fun ValueKey(name: String, value: String, active: Boolean, modifier: Modifier = Modifier, changed: Boolean = false, enabled: Boolean = true, side: Dp = 10.dp, onClick: () -> Unit) =
+    Column(modifier.defaultMinSize(minWidth = 64.dp, minHeight = 52.dp).press(enabled, name, Role.Tab, onClick).padding(horizontal = side, vertical = 5.dp).clearAndSetSemantics { contentDescription = "$name $value" }, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(name, Type.small, color = if (active) Ink.text else Ink.soft, lines = 1); Text(value, Type.value, color = if (!enabled) Ink.line else if (changed) Ink.hot else Ink.text, lines = 1)
         Box(Modifier.padding(top = 2.dp).size(width = 28.dp, height = 2.dp).background(if (active) Ink.hot else Color.Transparent))
     }
 
 /**
  * Turns like the ring of a lens: swipe sideways, one notch per value, with a tick you can feel. A double tap goes back to [home].
- * [label] names a notch, [mark] says which notches get a long line.
+ * [label] names a notch, [mark] says which notches get a long line. [tap]: a tap beside the middle jumps there; off in long lists, where a finger that only scrolls must not change anything.
  */
-@Composable fun Ring(count: Int, index: Int, name: String, label: (Int) -> String, onTurn: (Int) -> Unit, modifier: Modifier = Modifier, home: Int = -1, mark: (Int) -> Boolean = { it % 5 == 0 }, notch: Dp = 11.dp, onStart: () -> Unit = {}) {
+@Composable fun Ring(count: Int, index: Int, name: String, label: (Int) -> String, onTurn: (Int) -> Unit, modifier: Modifier = Modifier, home: Int = -1, mark: (Int) -> Boolean = { it % 5 == 0 }, notch: Dp = 11.dp, tap: Boolean = true, height: Dp = 56.dp, onStart: () -> Unit = {}) {
     val now by rememberUpdatedState(index); val turn by rememberUpdatedState(onTurn); val start by rememberUpdatedState(onStart); val touch = LocalHapticFeedback.current; val slip = remember { floatArrayOf(0f) }
     fun go(to: Int) { val t = to.coerceIn(0, count - 1); if (t != now) { touch.performHapticFeedback(if (mark(t) || t == home) HapticFeedbackType.SegmentTick else HapticFeedbackType.SegmentFrequentTick); turn(t) } }
-    Canvas(modifier.fillMaxWidth().height(56.dp)
+    Canvas(modifier.fillMaxWidth().height(height)
         .pointerInput(count, name) { detectHorizontalDragGestures(onDragStart = { slip[0] = 0f; start() }) { change, dx -> change.consume(); slip[0] -= dx; val n = (slip[0] / notch.toPx()).toInt(); if (n != 0) { slip[0] -= n * notch.toPx(); go(now + n) } } }
-        .pointerInput(count, home, name) { detectTapGestures(onDoubleTap = { if (home >= 0) { start(); go(home) } }) { p -> start(); go(now + ((p.x - size.width / 2) / notch.toPx()).roundToInt()) } }
+        .pointerInput(count, home, name) { detectTapGestures(onDoubleTap = { if (home >= 0) { start(); go(home) } }) { p -> if (tap) { start(); go(now + ((p.x - size.width / 2) / notch.toPx()).roundToInt()) } } }
         .clearAndSetSemantics { contentDescription = name; stateDescription = label(index); progressBarRangeInfo = ProgressBarRangeInfo(index.toFloat(), 0f..(count - 1).toFloat(), 0); setProgress { v -> start(); go(v.roundToInt()); true } }
     ) {
         val step = notch.toPx(); val mid = size.width / 2; val reach = (mid / step).toInt() + 1
@@ -122,11 +128,30 @@ val UndoIcon: ImageVector = ImageVector.Builder("Undo", 24.dp, 24.dp, 24f, 24f).
     }
 }
 
+/**
+ * The ring for things that have names instead of numbers: swipe sideways and the next name clicks into the middle, or tap a name. A quick flick passes several.
+ */
+@Composable fun Wheel(names: List<String>, index: Int, name: String, onPick: (Int) -> Unit, modifier: Modifier = Modifier, home: Int = -1, notch: Dp = 112.dp, height: Dp = 48.dp, onStart: () -> Unit = {}) {
+    val at = remember { intArrayOf(index) }; at[0] = index; val pick by rememberUpdatedState(onPick); val start by rememberUpdatedState(onStart); val touch = LocalHapticFeedback.current; var slip by remember { mutableFloatStateOf(0f) }
+    fun go(to: Int) { val t = to.coerceIn(names.indices); if (t != at[0]) { touch.performHapticFeedback(HapticFeedbackType.SegmentTick); at[0] = t; pick(t) } }
+    Box(modifier.fillMaxWidth().height(height).clipToBounds()
+        .pointerInput(names, name) { val step = notch.toPx(); val speed = VelocityTracker(); 
+            detectHorizontalDragGestures(onDragStart = { slip = 0f; speed.resetTracking(); start() }, onDragCancel = { slip = 0f }, onDragEnd = { slip = 0f; val v = speed.calculateVelocity().x; if (abs(v) > 900.dp.toPx()) go(at[0] - (v * .12f / step).roundToInt()) }) { change, dx ->
+                change.consume(); speed.addPosition(change.uptimeMillis, change.position); slip += dx; val n = (-slip / step).roundToInt(); if (n != 0) { val to = (at[0] + n).coerceIn(names.indices); slip += (to - at[0]) * step; go(to) }; slip = slip.coerceIn(if (at[0] == names.lastIndex) 0f else -step, if (at[0] == 0) 0f else step) } }
+        .pointerInput(names, name) { detectTapGestures { p -> start(); go(at[0] + ((p.x - size.width / 2) / notch.toPx()).roundToInt()) } }
+        .clearAndSetSemantics { contentDescription = name; stateDescription = names.getOrElse(index) { "" }; progressBarRangeInfo = ProgressBarRangeInfo(index.toFloat(), 0f..names.lastIndex.coerceAtLeast(1).toFloat(), 0); setProgress { v -> start(); go(v.roundToInt()); true } }, Alignment.Center) {
+        for (i in index - 3..index + 3) if (i in names.indices) Box(Modifier.width(notch).graphicsLayer { translationX = (i - index) * notch.toPx() + slip; alpha = (1.15f - abs(translationX) / (2.2f * notch.toPx())).coerceIn(0f, 1f) }, Alignment.Center) { Text(names[i], Type.head.copy(fontSize = 17.sp), color = if (i == index) Ink.hot else if (i == home) Ink.text else Ink.soft, lines = 1) }
+        for (side in listOf(-1, 1)) Box(Modifier.graphicsLayer { translationX = side * notch.toPx() / 2 }.size(1.5.dp, 22.dp).background(Ink.line))
+    }
+}
+
 /** A row in a list of settings. */
 @Composable fun SwitchRow(title: String, note: String?, on: Boolean, onChange: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = 60.dp).press(true, title, Role.Switch) { onChange(!on) }.padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
     Column(Modifier.weight(1f).padding(end = 16.dp)) { Text(title); if (note != null) Text(note, Type.small) }
-    Box(Modifier.size(width = 46.dp, height = 26.dp).clip(CircleShape).background(if (on) Ink.hot else Ink.raised).border(1.dp, if (on) Ink.hot else Ink.line, CircleShape).padding(3.dp), if (on) Alignment.CenterEnd else Alignment.CenterStart) { Box(Modifier.size(20.dp).clip(CircleShape).background(if (on) Ink.onHot else Ink.soft)) }
+    SwitchMark(on)
 }
+@Composable fun SwitchMark(on: Boolean) =
+    Box(Modifier.size(width = 46.dp, height = 26.dp).clip(CircleShape).background(if (on) Ink.hot else Ink.raised).border(1.dp, if (on) Ink.hot else Ink.line, CircleShape).padding(3.dp), if (on) Alignment.CenterEnd else Alignment.CenterStart) { Box(Modifier.size(20.dp).clip(CircleShape).background(if (on) Ink.onHot else Ink.soft)) }
 
 @Composable fun Bar(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) = Row(modifier.fillMaxWidth().defaultMinSize(minHeight = 56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, content = content)
 

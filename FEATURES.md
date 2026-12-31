@@ -2,7 +2,7 @@
 
 Left column: everything AaronFilm 0.2.23 for Android offers, read from its own screens on 29 December 2026. **Pro** marks its paid features. All of them are free and unlocked in our app.
 
-Status: ☐ to do · ◐ built and tested on the PC, not yet tried on the phone · ☑ seen working on a phone, the S23 Ultra unless noted. As of 30 December 2026 (version 0.9).
+Status: ☐ to do · ◐ built and tested on the PC, not yet tried on the phone · ☑ seen working on a phone, the S23 Ultra unless noted. As of 30 December 2026 (version 0.10).
 
 ## Everything AaronFilm has
 
@@ -59,6 +59,9 @@ Status: ☐ to do · ◐ built and tested on the PC, not yet tried on the phone 
 | **Make your own films**, or copy and change the ones that are there: 1 to 6 layers; for each one the light it sees, speed, contrast, dye, crystals, dye clouds, scatter, glow, and how it holds the others back; film base, negative size, loaded back to front, green tint of neon light; 14 real papers and the enlarger's filters | You asked for it. Your own photo changes live while you turn a ring. Changing or deleting a film never changes a photo taken with it | ☑ |
 | All films made of physical properties, without corrections afterwards | You asked for it. Every number has a source or is marked as an estimate: [film_physics.txt](results/evidence/film_physics.txt). Pro 400H has its real fourth layer, Mono is Tri-X on real black-and-white paper, Redscale is Gold 200 loaded back to front | ☑ |
 | **Angels 500T and Angels Mono**, after the film "Fallen Angels": green neon rooms, amber lamps, deep black; and its spoiled black-and-white scenes | You asked for it. Fujifilm's 500 ISO cinema film of 1995 on Fujifilm's cinema print film, colours checked against 59 frames: [angels.txt](results/evidence/angels.txt), [pictures](results/angels.jpg). Made for the night; by day turn the light up by 1 to 2 stops | ◐ |
+| **Velvia 100 and Provia 100F**, slide films without paper | You asked for them: [slides.txt](results/evidence/slides.txt), [pictures](results/slides.jpg) | ◐ |
+| **Share films**: copy as text, paste, send or open as a file | You asked for it | ◐ |
+| Hide films and drag them into your order, for camera and editor | You asked for it. The five set-aside films can be shown again there | ◐ |
 | Portra 160, 400, 800, Gold 200 and Ektar 100 are set aside | You found them too much alike. Photos taken with them keep their look | ☑ |
 | Hot pixels removed in long exposures | Otherwise coloured dots in every night photo | ◐ |
 | **32-bit HDR TIFF export**, also for many photos at once | You asked for it. Lamps, sun and sky keep up to 10 times the brightness of white | ◐ |

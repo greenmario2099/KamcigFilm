@@ -121,7 +121,7 @@ class Desk(private val app: KamcigApp, val id: String) {
         launch { val spare = arrayOfNulls<Bitmap>(3); var n = 0; snapshotFlow { shown }.conflate().collect { l -> attempt { picture = app.quick.picture(file, 2, l, spare[n], meter).also { spare[n] = it.bitmap; n = (n + 1) % 3 } } } }
         launch { val large = arrayOfNulls<Bitmap>(2); var n = 0; snapshotFlow { shown to near }.collectLatest { (l, close) -> sharp = null; if (close) { delay(200); attempt { sharp = app.full.picture(file, 1, l, large[n], meter).also { large[n] = it.bitmap; n = 1 - n } } } } }
         launch { snapshotFlow { look }.drop(1).collectLatest { delay(500); store() } }
-        launch { snapshotFlow { if (front) null else look.on(Films["plain"]) }.collectLatest { if (it == null) return@collectLatest; delay(300); for (film in Films.all) attempt { strip[film.id] = app.full.picture(file, 8, look.on(film), meter = meter).bitmap } } }      // only when something changes that a film switch would keep
+        launch { snapshotFlow { if (front) null else look.on(Films["plain"]) }.collectLatest { if (it == null) return@collectLatest; delay(300); for (film in Films.choice(app.settings.hidden, look.film, app.settings.order)) attempt { strip[film.id] = app.full.picture(file, 8, look.on(film), meter = meter).bitmap } } }      // only when something changes that a film switch would keep
         launch { snapshotFlow { if (front) look.copy(filter = Filter.NONE, turn = 0f, body = 1f, amount = 1f, moveX = 0f, moveY = 0f) else null }.collectLatest { base -> if (base != null) { delay(300); for (f in Filter.entries) attempt { filters[f] = app.full.picture(file, 8, base.behind(f), meter = meter).bitmap } } } }
     }
     private suspend fun attempt(what: suspend () -> Unit) = try { what() } catch (e: CancellationException) { throw e } catch (e: Exception) { problem = e.message ?: "The photo cannot be shown" }
@@ -161,7 +161,7 @@ private fun dialsOf(f: Filter) = when { f == Filter.NONE -> emptyList(); f.plast
 private val help = mapOf("Exposure" to "More or less light on the film", "Print" to "Brightness of the print, grain stays the same", "Light" to "The light that looks neutral", "Mood" to "How much of the light's own colour stays when Light is on Auto", "Punch" to "0% soft print paper, 100% hard paper: deeper blacks, richer colour", "Grain" to "100% is this film's own grain", "Glow" to "Red glow around bright lights", "Noise filter" to "Removes the sensor's noise, not the film grain",
     "Turn" to "Turns the filter on the lens", "Thickness" to "Thicker plastic moves on through the colours", "Tint" to "How much of the filter's own colour stays in the whole picture", "Strength" to "100% is like a real filter on a clear day")
 
-@Composable fun Editor(app: KamcigApp, id: String, onBack: () -> Unit, onShare: (String, Boolean) -> Unit, say: (String) -> Unit, onMicroscope: (String) -> Unit = {}, onMake: () -> Unit = {}) {
+@Composable fun Editor(app: KamcigApp, id: String, onBack: () -> Unit, onShare: (String, Boolean) -> Unit, say: (String) -> Unit, onMicroscope: (String) -> Unit = {}, onFilms: () -> Unit = {}, onMake: () -> Unit = {}) {
     val desk = remember(id) { Desk(app, id) }; val scope = rememberCoroutineScope(); val photo = app.library[id]
     LaunchedEffect(desk) { desk.run() }; DisposableEffect(desk) { onDispose { app.scope.launch { desk.close() } } }
     if (photo == null) { LaunchedEffect(Unit) { onBack() }; return }
@@ -182,7 +182,7 @@ private val help = mapOf("Exposure" to "More or less light on the film", "Print"
                 brush = (10 + 4 * size).dp, onPaint = if (front && paint > 0) { a, b, radius, begins -> desk.paint(a, b, radius, paint == 1, begins) } else null)
             if (desk.bare) Text("No film", Type.label, Modifier.align(Alignment.TopCenter).padding(12.dp).background(Ink.black.copy(alpha = .7f), RoundedCornerShape(4.dp)).padding(horizontal = 10.dp, vertical = 5.dp))
             desk.problem?.let { Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) { Text("This photo cannot be shown", Type.head); Text(it, Type.body, Modifier.padding(top = 6.dp), Ink.soft) } }
-            if (menu) Menu(app, desk, photo.saved != null, { menu = false }, { onShare(id, true) }, { desk.keep(); onMicroscope(id) }, { uri -> runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(android.net.Uri.parse(uri), "image/jpeg").addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)) }.onFailure { say("No app can show it") } }, say)
+            if (menu) Menu(app, desk, photo.saved != null, { menu = false }, { onShare(id, true) }, { desk.keep(); onMicroscope(id) }, { desk.keep(); onFilms() }, { uri -> runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(android.net.Uri.parse(uri), "image/jpeg").addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)) }.onFailure { say("No app can show it") } }, say)
         }
         val own = dialsOf(filter); val d = if (front) own.getOrNull(knob) ?: own.firstOrNull() else dials[dial]; val sky = desk.picture?.sky ?: 1f
         Text(if (!front) help[d!!.name].orEmpty() else when { filter == Filter.NONE -> if (desk.measured) "Measured with a real polariser. Pick a filter" else "Pick a filter. It works on blue sky, like a real one"; paint == 1 -> "Paint where it should work. Ring: brush size"; paint == 2 -> "Paint where it should not work. Ring: brush size"
@@ -205,7 +205,7 @@ private val help = mapOf("Exposure" to "More or less light on the film", "Print"
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp)) { Tab("Film", !front, desk.look.film != Films.all.first().id) { desk.front = false }; Tab("Filter", front, filter != Filter.NONE) { desk.front = true }; Spacer(Modifier.weight(1f)); if (!front && desk.look.film != "plain") Tab(if (Films.own.any { it.id == desk.look.film }) "Change film" else "Make a film", false, false) { desk.keep(); onMake() } }
         val turn = desk.picture?.info?.turn ?: 0
-        if (front) Strip(Filter.entries, filter, { it.name }, { it.short }, { desk.filters[it] }, turn) { desk.set(desk.look.behind(it)); knob = 0 } else FilmStrip(desk.look.film, { desk.strip[it.id] }, turn) { desk.set(desk.look.on(it)) }
+        if (front) Strip(Filter.entries, filter, { it.name }, { it.short }, { desk.filters[it] }, turn) { desk.set(desk.look.behind(it)); knob = 0 } else FilmStrip(Films.choice(app.settings.hidden, desk.look.film, app.settings.order), desk.look.film, { desk.strip[it.id] }, turn) { desk.set(desk.look.on(it)) }
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Text(app.darkroom.filming?.let { "Making the clip, ${(it * 100).roundToInt()}%" } ?: when { photo.stage == Stage.DEVELOPING -> "Developing"; photo.stage == Stage.WAITING -> "In the queue"; photo.stage == Stage.FAILED -> "Not saved: ${photo.problem}"; photo.prints.any { it.look == desk.look } -> if (photo.prints.size > 1) "Saved in your gallery, one of ${photo.prints.size} versions" else "Saved in your gallery"; photo.prints.isNotEmpty() -> "Changed. Saving adds a new picture"; else -> "Not saved yet" }, Type.small, Modifier.weight(1f), lines = 2)
             MainKey(when { photo.prints.isEmpty() -> "Save"; photo.prints.any { it.look == desk.look } -> "Save again"; else -> "Save as new" }, enabled = photo.stage != Stage.DEVELOPING && photo.stage != Stage.WAITING) { desk.save() }
@@ -213,7 +213,7 @@ private val help = mapOf("Exposure" to "More or less light on the film", "Print"
     }
 }
 
-@Composable private fun Menu(app: KamcigApp, desk: Desk, saved: Boolean, close: () -> Unit, shareOriginal: () -> Unit, scope: () -> Unit, open: (String) -> Unit, say: (String) -> Unit) = Box(Modifier.fillMaxSize().clickable(onClickLabel = "Close menu", onClick = close)) {
+@Composable private fun Menu(app: KamcigApp, desk: Desk, saved: Boolean, close: () -> Unit, shareOriginal: () -> Unit, scope: () -> Unit, films: () -> Unit, open: (String) -> Unit, say: (String) -> Unit) = Box(Modifier.fillMaxSize().clickable(onClickLabel = "Close menu", onClick = close)) {
     Column(Modifier.align(Alignment.TopEnd).padding(8.dp).width(260.dp).background(Ink.raised, RoundedCornerShape(8.dp)).padding(vertical = 6.dp)) {
         @Composable fun row(text: String, act: () -> Unit) = Text(text, Type.body, Modifier.fillMaxWidth().clickable { close(); act() }.padding(horizontal = 18.dp, vertical = 13.dp))
         row("Reset to the film's own look") { desk.set(Films[desk.look.film].look) }
@@ -221,6 +221,7 @@ private val help = mapOf("Exposure" to "More or less light on the film", "Print"
         app.copied?.let { c -> row("Paste copied look") { desk.set(c.copy(brush = desk.look.brush)) } }
         row("Keep as preset") { val name = "${Films[desk.look.film].name} ${app.settings.presets.size + 1}"; app.settings.presets += name to desk.look.bare; say("Saved as \"$name\"") }
         app.settings.presets.forEach { (n, l) -> row("Use \"$n\"") { desk.set(l.copy(brush = desk.look.brush)) } }
+        row("Show or hide films", films)
         if (saved) row("Replace the last saved picture") { desk.keep(); app.scope.launch { app.library[desk.id]?.let { p -> runCatching { app.darkroom.save(p, over = true) }.fold({ uri -> app.library.change(p.id) { it.printed(uri.toString(), p.look) }; say("The last picture was replaced") }, { say("Not saved: ${it.message}") }) } } }
         if ((com.kamcig.film.Cabinet.recipe(desk.look.film)?.layers ?: 3) <= 3) row("Grain microscope", scope)
         if (app.settings.clips && desk.look.filter != Filter.NONE) row("Save as clip") { desk.keep(); app.darkroom.film(desk.id, say) }
@@ -235,7 +236,7 @@ private val help = mapOf("Exposure" to "More or less light on the film", "Print"
     Text(text, Type.label, color = if (on) Ink.text else Ink.soft); if (used && !on) Box(Modifier.padding(start = 5.dp).size(5.dp).background(Ink.hot, androidx.compose.foundation.shape.CircleShape)) }
 
 /** The photo on every film, live. */
-@Composable fun FilmStrip(selected: String, picture: (Film) -> Bitmap?, turn: Int, modifier: Modifier = Modifier, onPick: (Film) -> Unit) = Strip(Films.all, Films[selected], { it.id }, { it.name }, picture, turn, modifier, onPick)
+@Composable fun FilmStrip(all: List<Film>, selected: String, picture: (Film) -> Bitmap?, turn: Int, modifier: Modifier = Modifier, onPick: (Film) -> Unit) = Strip(all, Films[selected], { it.id }, { it.name }, picture, turn, modifier, onPick)
 
 /** Small pictures to choose from; the chosen one is framed and scrolled into view. */
 @Composable fun <T> Strip(all: List<T>, chosen: T, key: (T) -> String, name: (T) -> String, picture: (T) -> Bitmap?, turn: Int, modifier: Modifier = Modifier, onPick: (T) -> Unit) {

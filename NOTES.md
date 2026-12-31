@@ -1,5 +1,7 @@
 # Working notes (for whoever continues this)
 
+**New in 0.10** (31 December 2026, versionCode 11): the gallery key opens the list, which keeps its place; film creator with wheels (`Wheel`) and all settings of a part in one list; Pro panel; films hidden, ordered (FilmsScreen) and shared (Parcel.kt); slide films (results/evidence/slides.txt). On the PC: 83 app tests, all engine checks, no lint errors. Not tried on a phone yet, the engine neither. Users' wish for later: a digital camera section with looks of brands (Hasselblad, Sony) and of famous lenses; nothing started.
+
 **State, 30 December 2026, 0.9** (versionCode 10). On the PC everything passes: 73 app tests, 36 engine checks, no lint errors. The engine is proven on the S23 Ultra (21 of 21 pictures, the two new films included). 0.9 is installed on the S23 Ultra, but the app has not been opened or tried there yet, because the user was using the phone. Still to be seen on a phone: the two new films in the viewfinder, viewfinder speed with a four-layer film, the film creator of the final build. Never run on: S24 Ultra. The S22 has only run builds before 0.6.1.
 
 **New in 0.9:** Angels 500T and Angels Mono, after the film "Fallen Angels" (results/evidence/angels.txt has sources, estimates and what was matched to frames).

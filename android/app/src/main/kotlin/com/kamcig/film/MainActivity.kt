@@ -43,6 +43,10 @@ import com.kamcig.film.ui.SettingsScreen
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import com.kamcig.film.ui.FilmsScreen
 
 class MainActivity : ComponentActivity() {
     private val app get() = application as KamcigApp
@@ -62,15 +66,17 @@ class MainActivity : ComponentActivity() {
         setContent {
             var place by rememberSaveable { mutableStateOf(if (camera) "camera" else "photos") }       // "camera", "photos", "settings", "edit/<id>" or "micro/<id>"
             jump?.let { place = it; jump = null }
+            val grid = rememberLazyGridState()                               // kept here, so that the photo list is where you left it when you come back from a photo
             val touch = LocalHapticFeedback.current; val still = remember { object : HapticFeedback { override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {} } }
             CompositionLocalProvider(LocalHapticFeedback provides if (app.settings.haptics) touch else still) { Box(Modifier.fillMaxSize().background(Ink.paper)) {
                 when {
-                    place.startsWith("edit/") -> Editor(app, place.removePrefix("edit/"), { place = "photos" }, { id, original -> share(listOf(id), original) }, { notice = it }, { place = "micro/$it" }) { place = "make/${place.removePrefix("edit/")}" }
-                    place.startsWith("make/") -> place.removePrefix("make/").let { id -> FilmMaker(app, id, { place = "edit/$id" }) { notice = it } }
+                    place.startsWith("edit/") -> Editor(app, place.removePrefix("edit/"), { place = "photos" }, { id, original -> share(listOf(id), original) }, { notice = it }, { place = "micro/$it" }, { place = "films/$place" }) { place = "make/${place.removePrefix("edit/")}" }
+                    place.startsWith("make/") -> place.removePrefix("make/").let { id -> FilmMaker(app, id, { place = "edit/$id" }, ::shareFilm) { notice = it } }
                     place.startsWith("micro/") -> place.removePrefix("micro/").let { id -> Microscope(app, id) { place = "edit/$id" } }
-                    place == "settings" -> { BackHandler { place = "photos" }; SettingsScreen(app, { if (it) askPlace.launch(Manifest.permission.ACCESS_FINE_LOCATION) else app.settings.location = false }) { place = "photos" } }
-                    place == "camera" -> CameraScreen(app, this@MainActivity, camera, { askCamera.launch(Manifest.permission.CAMERA) }, { place = "photos" }, { place = "edit/$it" }, { notice = it })
-                    else -> { BackHandler(camera) { place = "camera" }; Photos(app, { place = "edit/$it" }, { if (!camera) askCamera.launch(Manifest.permission.CAMERA); place = "camera" }, { place = "settings" }, { share(it, false) }, ::import, { notice = it }) }
+                    place.startsWith("films/") -> place.removePrefix("films/").let { from -> BackHandler { place = from }; FilmsScreen(app, ::shareFilm, ::addFilm, ::import) { place = from } }
+                    place == "settings" -> { BackHandler { place = "photos" }; SettingsScreen(app, { if (it) askPlace.launch(Manifest.permission.ACCESS_FINE_LOCATION) else app.settings.location = false }, { place = "films/settings" }) { place = "photos" } }
+                    place == "camera" -> CameraScreen(app, this@MainActivity, camera, { askCamera.launch(Manifest.permission.CAMERA) }, { grid.requestScrollToItem(0); place = "photos" }, { place = "edit/$it" }, { notice = it }, { place = "films/camera" })
+                    else -> { BackHandler(camera) { place = "camera" }; Photos(app, { place = "edit/$it" }, { if (!camera) askCamera.launch(Manifest.permission.CAMERA); place = "camera" }, { place = "settings" }, { share(it, false) }, ::import, { notice = it }, grid) }
                 }
                 LaunchedEffect(app.trouble) { app.trouble?.let { notice = it } }
                 Notice(notice, 96.dp) { notice = null }
@@ -85,16 +91,31 @@ class MainActivity : ComponentActivity() {
     fun askForNotifications() { if (android.os.Build.VERSION.SDK_INT >= 33 && !granted(Manifest.permission.POST_NOTIFICATIONS)) askNotes.launch(Manifest.permission.POST_NOTIFICATIONS) }
     private fun granted(p: String) = checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
 
-    /** RAW files sent here from a gallery or a file manager. */
+    /** Hands a film to another app: as text to paste anywhere, or as a small file. */
+    private fun shareFilm(name: String, r: Recipe, file: Boolean) {
+        val text = Parcel.wrap(name, r, Cabinet.parts)
+        if (!file) { getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("Film", text)); notice = "$name is copied. Paste it into a message, or under Films on another phone"; return }
+        val f = java.io.File(java.io.File(cacheDir, "films").apply { deleteRecursively(); mkdirs() }, name.replace(Regex("[^\\p{L}\\p{N} _-]"), "").trim().ifEmpty { "film" } + ".kamcigfilm"); f.writeText(text)
+        val uri = FileProvider.getUriForFile(this, "$packageName.files", f); startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("application/octet-stream").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), null))
+    }
+    /** Puts a film that came as text on the shelf, after the engine has really made it. */
+    private fun addFilm(text: String) { app.scope.launch {
+        notice = try { val (name, r) = Parcel.open(text, Cabinet.parts); val there = Films.own.any { it.id == Cabinet.number(name, r) }; if (there) "$name is already in your films" else { val f = Cabinet.save(name, r); try { withContext(Dispatchers.Default) { Cabinet.ensure(f.id) } } catch (e: Exception) { Cabinet.remove(f.id); throw e }; "$name is in your films" } } catch (e: CancellationException) { throw e } catch (e: Exception) { e.message ?: "This film cannot be used" }
+    } }
+    /** The text of a film file, or null for anything else. Films are tiny, so only the start of a file is read. */
+    private fun film(u: Uri): String? = runCatching { contentResolver.openInputStream(u)?.use { s -> val b = ByteArray(70_000); var n = 0; while (n < b.size) { val k = s.read(b, n, b.size - n); if (k < 0) break; n += k }; String(b, 0, n, Charsets.UTF_8) } }.getOrNull()?.takeIf(Parcel::holds)
+
+    /** RAW files and films sent here from a gallery, a file manager or a message. */
     private fun take(i: Intent?) {
+        if (i?.action == Intent.ACTION_SEND) i.getStringExtra(Intent.EXTRA_TEXT)?.let { if (Parcel.holds(it)) { jump = "films/photos"; addFilm(it) } else notice = "There is no film in this text"; return }
         val uris = when (i?.action) { Intent.ACTION_SEND -> listOfNotNull(IntentCompat.getParcelableExtra(i, Intent.EXTRA_STREAM, Uri::class.java)); Intent.ACTION_SEND_MULTIPLE -> IntentCompat.getParcelableArrayListExtra(i, Intent.EXTRA_STREAM, Uri::class.java).orEmpty(); Intent.ACTION_VIEW -> listOfNotNull(i.data); else -> return }
-        if (uris.isNotEmpty()) { jump = "photos"; import(uris) }
+        if (uris.isNotEmpty()) { jump = "photos"; import(uris) }      // a film among them is recognised there
     }
 
     private fun import(uris: List<Uri>) {
         app.scope.launch {
             var good = 0; var reason: String? = null; if (uris.size > 1) { notice = "Importing ${uris.size} photos"; askForNotifications() }
-            for (u in uris) try { app.darkroom.import(u); app.fresh++; good++ } catch (e: CancellationException) { throw e } catch (e: Exception) { reason = e.message }
+            for (u in uris) try { val f = withContext(Dispatchers.IO) { film(u) }; if (f != null) { jump = "films/photos"; addFilm(f); if (uris.size == 1) return@launch else continue }; app.darkroom.import(u); app.fresh++; good++ } catch (e: CancellationException) { throw e } catch (e: Exception) { reason = e.message }
             notice = when { reason == null && good == 1 -> null; reason == null -> "$good photos imported"; good == 0 -> "Not imported: $reason. The app needs RAW photos (DNG) straight from a camera."; else -> "$good imported, ${uris.size - good} not: $reason" }
         }
     }
