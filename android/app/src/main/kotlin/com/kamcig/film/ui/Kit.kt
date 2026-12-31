@@ -93,6 +93,9 @@ private fun Modifier.press(enabled: Boolean, name: String?, role: Role = Role.Bu
 /** An arrow bending back to the left; the icon set has none. */
 val UndoIcon: ImageVector = ImageVector.Builder("Undo", 24.dp, 24.dp, 24f, 24f).apply { path(stroke = SolidColor(Color.White), strokeLineWidth = 2.2f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round) { moveTo(9f, 5f); lineTo(4.5f, 9.5f); lineTo(9f, 14f); moveTo(4.5f, 9.5f); horizontalLineTo(14f); arcToRelative(5f, 5f, 0f, false, true, 0f, 10f); horizontalLineTo(9f) } }.build()
 
+/** A strip of film with its holes; the icon set has none. */
+val FilmIcon: ImageVector = ImageVector.Builder("Film", 24.dp, 24.dp, 24f, 24f).apply { path(stroke = SolidColor(Color.White), strokeLineWidth = 1.8f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round) { moveTo(4f, 4f); lineTo(20f, 4f); lineTo(20f, 20f); lineTo(4f, 20f); close(); moveTo(8f, 4f); lineTo(8f, 20f); moveTo(16f, 4f); lineTo(16f, 20f); for (y in listOf(8f, 12f, 16f)) { moveTo(4f, y); lineTo(8f, y); moveTo(16f, y); lineTo(20f, y) }; moveTo(8f, 12f); lineTo(16f, 12f) } }.build()
+
 /** The main action of a screen. */
 @Composable fun MainKey(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) =
     Box(modifier.defaultMinSize(minWidth = 96.dp, minHeight = 48.dp).clip(RoundedCornerShape(6.dp)).background(if (enabled) Ink.hot else Ink.raised).press(enabled, text, onClick = onClick).padding(horizontal = 20.dp), Alignment.Center) { Text(text, Type.label.copy(fontSize = 16.sp), color = if (enabled) Ink.onHot else Ink.soft) }

@@ -26,10 +26,11 @@ data class Look(
         filter.ordinal.toFloat(), turn, body, amount, moveX, moveY, where.ordinal.toFloat())
 
     /** Another film brings its own character; what you decided about the photo itself stays. */
-    fun on(film: Film) = film.look.asScan(scanned).copy(exposure = exposure, scan = scan, clean = clean, format = format, pull = pull, filter = filter, turn = turn, body = body, amount = amount, moveX = moveX, moveY = moveY, where = where, brush = brush)
+    fun on(film: Film): Look { val scan = if (scanned == Films[this.film].look.scanned) film.look.scanned else scanned      // every film brings paper or scanner along; only what you switched yourself goes on to the next one
+        return film.look.asScan(scan).copy(exposure = exposure, scan = this.scan, clean = clean, format = format, pull = pull, filter = filter, turn = turn, body = body, amount = amount, moveX = moveX, moveY = moveY, where = where, brush = brush) }
 
-    /** Scan or paper. The scan starts without extra punch and lets less of a lamp's colour through, or warm light turns lemon yellow; films made for neon light keep theirs. Films that cannot be scanned stay on paper. */
-    fun asScan(yes: Boolean): Look { val own = Films[film].look; return if (yes == scanned || yes && !Cabinet.scannable(film)) this else if (yes) copy(scanned = true, punch = 0f, mood = if (Cabinet.tinted(film)) own.mood else minOf(own.mood, .1f)) else copy(scanned = false, punch = own.punch, mood = own.mood) }
+    /** Scanner or paper. Each starts at its own punch and mood (Recipe.finish). Films that cannot be scanned stay on paper. */
+    fun asScan(yes: Boolean): Look { if (yes == scanned || yes && !Cabinet.scannable(film)) return this; val r = Cabinet.recipe(film)?.finish(yes) ?: return copy(scanned = false); return copy(scanned = yes, punch = r[At.PUNCH], mood = r[At.MOOD]) }
     /** Where the settings of this look start. */
     val start get() = Films[film].look.asScan(scanned)
 

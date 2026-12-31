@@ -25,7 +25,7 @@ def paper(name):
     n = len(E); E, D = np.pad(E, (0, 128 - n), mode="edge"), np.pad(D, ((0, 128 - n), (0, 0)), mode="edge"); return PAPER.put(name, text(name, 32) + struct.pack("<2if", (3 if q.cinema else 4) if q.slide else 5 if q.scan else 2 if q.silver else int(q.cinema), n, 3200. if name == "kodak_2383" else 3000.) + f(E) + f(D) + f(pr["base"]) + f(pr["sens"]) + f(pr["dye"]))
 def numbers(id_, r, papers, look):
     """a recipe as the list of numbers that host/maker.h reads"""
-    v = np.zeros(HEAD + MOST * SIZE + MOST * MOST); t = r.get("turned") or {}; lamp = r.get("lamp"); tint = r.get("tint"); L = r["layers"]; n = len(L)
+    v = np.zeros(HEAD + MOST * SIZE + MOST * MOST + 8); t = r.get("turned") or {}; lamp = r.get("lamp"); tint = r.get("tint"); L = r["layers"]; n = len(L)
     v[:26] = [n, paper(papers[0][0]), paper(papers[1][0]), r["light"], papers[0][1], papers[1][1], r["base_um"], r["plate"], r["width_mm"], 1 if lamp is not None else 2 if tint is not None else 0, *(lamp if lamp is not None else tint if tint is not None else (0, 0, 0)), bool(t), t.get("absorb", 0), t.get("yellow", 0), t.get("blue", 0), BASE.names.index(r["base_of"]), *look]
     for i, l in enumerate(L):
         like, c = l["like"]; here = f"{like}/{COLOUR[c]}"; own = f"{id_}/{l['name']}"; s = SENS.put(own, text(own, 32) + f(l["sees"])) if l.get("sees") is not None else SENS.names.index(here); k = "rgb"[c]

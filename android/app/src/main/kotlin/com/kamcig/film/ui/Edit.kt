@@ -161,7 +161,7 @@ private fun dialsOf(f: Filter) = when { f == Filter.NONE -> emptyList(); f.plast
 private val help = mapOf("Exposure" to "More or less light on the film", "Print" to "Brightness of the print, grain stays the same", "Light" to "The light that looks neutral", "Mood" to "How much of the light's own colour stays when Light is on Auto", "Punch" to "0% soft paper or normal scan, 100% hard: deeper blacks, richer colour", "Grain" to "100% is this film's own grain", "Glow" to "Red glow around bright lights", "Noise filter" to "Removes the sensor's noise, not the film grain",
     "Turn" to "Turns the filter on the lens", "Thickness" to "Thicker plastic moves on through the colours", "Tint" to "How much of the filter's own colour stays in the whole picture", "Strength" to "100% is like a real filter on a clear day")
 
-@Composable fun Editor(app: KamcigApp, id: String, onBack: () -> Unit, onShare: (String, Boolean) -> Unit, say: (String) -> Unit, onMicroscope: (String) -> Unit = {}, onFilms: () -> Unit = {}, onMake: () -> Unit = {}) {
+@Composable fun Editor(app: KamcigApp, id: String, onBack: () -> Unit, onShare: (String, Boolean) -> Unit, say: (String) -> Unit, onMicroscope: (String) -> Unit = {}, onFilms: () -> Unit = {}) {
     val desk = remember(id) { Desk(app, id) }; val scope = rememberCoroutineScope(); val photo = app.library[id]
     LaunchedEffect(desk) { desk.run() }; DisposableEffect(desk) { onDispose { app.scope.launch { desk.close() } } }
     if (photo == null) { LaunchedEffect(Unit) { onBack() }; return }
@@ -197,14 +197,14 @@ private val help = mapOf("Exposure" to "More or less light on the film", "Print"
             }
             if (desk.look.moveX != 0f || desk.look.moveY != 0f) ValueKey("Pattern", "Centre", false) { desk.set(desk.look.copy(moveX = 0f, moveY = 0f)) }
         } else Row(Modifier.horizontalScroll(rememberScrollState()).height(56.dp).padding(horizontal = 8.dp)) {
-            ValueKey("Scan", if (desk.look.scanned) "On" else "Off", false, changed = desk.look.scanned, enabled = com.kamcig.film.Cabinet.scannable(desk.look.film)) { desk.set(desk.look.asScan(!desk.look.scanned)); say(if (desk.look.scanned) "The negative is scanned: softer contrast, open shadows, fresher colour" else "Printed on this film's own paper") }
+            ValueKey("Finish", if (desk.look.scanned) "Scanner" else "Paper", false, changed = desk.look.scanned != Films[desk.look.film].look.scanned, enabled = com.kamcig.film.Cabinet.scannable(desk.look.film)) { desk.set(desk.look.asScan(!desk.look.scanned)); say(if (desk.look.scanned) "Scanned instead of printed: open shadows, fresher colour. The film's paper has no effect now" else "Printed on this film's own paper") }
             dials.forEachIndexed { i, x -> ValueKey(x.name, x.text(desk.look), i == dial, changed = x.at(desk.look) != x.home(desk.look), enabled = x.name != "Mood" || desk.look.kelvin == 0f) { dial = i } }
             ValueKey("Pull", if (desk.look.pull == 0) "Off" else "−${desk.look.pull}", false, changed = desk.look.pull != 0) { desk.set(desk.look.copy(pull = (desk.look.pull + 1) % 4)); say(if (desk.look.pull == 0) "Film as usual" else "${desk.look.pull} stops more light, darker print: finer grain, softer highlights") }
             ValueKey("Metering", if (desk.look.auto) "Auto" else "As shot", false, changed = desk.look.auto != Films[desk.look.film].look.auto) { desk.set(desk.look.copy(auto = !desk.look.auto)) }
             ValueKey("Highlights", if (desk.look.rebuild) "Rebuilt" else "As shot", false, changed = desk.look.rebuild != Films[desk.look.film].look.rebuild) { desk.set(desk.look.copy(rebuild = !desk.look.rebuild)) }
             ValueKey("Format", desk.look.format.label, false, changed = desk.look.format != Format.FULL) { desk.set(desk.look.copy(format = Format.entries[(desk.look.format.ordinal + 1) % Format.entries.size])) }
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp)) { Tab("Film", !front, desk.look.film != Films.all.first().id) { desk.front = false }; Tab("Filter", front, filter != Filter.NONE) { desk.front = true }; Spacer(Modifier.weight(1f)); if (!front && desk.look.film != "plain") Tab(if (Films.own.any { it.id == desk.look.film }) "Change film" else "Make a film", false, false) { desk.keep(); onMake() } }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp)) { Tab("Film", !front, desk.look.film != Films.all.first().id) { desk.front = false }; Tab("Filter", front, filter != Filter.NONE) { desk.front = true } }
         val turn = desk.picture?.info?.turn ?: 0
         if (front) Strip(Filter.entries, filter, { it.name }, { it.short }, { desk.filters[it] }, turn) { desk.set(desk.look.behind(it)); knob = 0 } else FilmStrip(Films.choice(app.settings.hidden, desk.look.film, app.settings.order), desk.look.film, { desk.strip[it.id] }, turn) { desk.set(desk.look.on(it)) }
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {

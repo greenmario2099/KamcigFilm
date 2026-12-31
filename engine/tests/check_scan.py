@@ -18,4 +18,16 @@ if __name__ == "__main__":
         look = lambda e: punch.lab(m.develop(np.maximum((m.sp.D50 * 2. ** step[:, None]) @ e["xyz2exp"].T, 1e-6), e)); a, b = look(m.build(r)), look(m.build(m.scan_of(r))); wide = lambda L: np.interp(95, L, step) - np.interp(5, L, step); tint = np.hypot(b[20:61, 1], b[20:61, 2]).max(); plain = r.get("lamp") is None and r.get("tint") is None
         ok = max(o[0][1], o[1][1]) < 3 and (tint < 10 if plain else True) and (tint < .5 if r["paper"].startswith("ilford") else True); bad += not ok
         print(f"{name:15s} scan: median %.2f 95%% %.2f worst %.1f | hard %.2f %.2f %.1f" % (*o[0], *o[1]), f"| stops from L 5 to 95: printed {wide(a[:, 0]):.1f} scanned {wide(b[:, 0]):.1f} | greys off by {tint:.0f} | middle grey printed {a[40].round(0)} scanned {b[40].round(0)}", "" if ok else "FAILED")
+    # every setting of the scanner, alone and together, on a plain film, one with a tinted print, black and white, and four layers
+    S = 260; SET = [("brighter", dict(mid=.3)), ("darker", dict(mid=.08)), ("filters", dict(filter=(.05, -.04, .08))), ("black 1.4", dict(top=1.4)), ("black 3.5", dict(top=3.5)), ("film's black stays", dict(black=1.)), ("Display P3", dict(wide=1)), ("neutral", dict(neutral=1)), ("all", dict(mid=.25, filter=(-.05, .02, .04), top=1.6, black=.5, wide=1))]
+    def with_(o):
+        def f(v):
+            scanned(v); v[R_MID0] = v[R_MID1] = o.get("mid", m.SCAN_MID); v[S + 1:S + 4] = o.get("filter", (0, 0, 0)); v[S + 4] = o.get("top", 0); v[S + 5] = o.get("black", 0); v[S + 6] = o.get("wide", 0)
+            if o.get("neutral"): v[R_PRINTED] = 0; v[9] = 0      # as Recipe.scanned does it
+        return f
+    R = {i: r for i, _, r in able()}; ID = ("fuji200", "angels500", "mono400", "fuji400h"); t.change([(i, f"s_{i}_{k}", with_(o)) for i in ID for k, (_, o) in enumerate(SET)], out)
+    for k, (n, o) in enumerate(SET):
+        w = []
+        for i in ID: f = c.read(f"{out}/s_{i}_{k}.film"); e = m.build(m.scan_of(R[i], **o)); w.append(np.quantile(255 * np.abs(c.colour(f, X, 0)[0] - m.develop(np.maximum(X @ e["xyz2exp"].T, 1e-6), e)).max(1), .95))
+        ok = max(w) < 3; bad += not ok; print(f"{n:18s} 95 % within {' '.join('%.2f' % v for v in w)} of 255", "" if ok else "FAILED")
     sys.exit(int(bad))

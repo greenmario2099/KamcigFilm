@@ -105,7 +105,7 @@ class CameraBox(private val app: KamcigApp) {
     var tilt = 0                                                        // how the phone is held: 0, 90, 180 or 270 degrees clockwise
     var place: Location? = null
     /** The film in the camera, with the choices that belong to it. */
-    var look by mutableStateOf(Films[app.settings.film].look.asScan(app.settings.scan).copy(format = app.settings.format))
+    var look by mutableStateOf(Films[app.settings.film].look.let { if (app.settings.scan) it.asScan(true) else it }.copy(format = app.settings.format))
     val longest get() = lens?.longest(samsung) ?: 0L
 
     private var device: CameraDevice? = null; private var session: CameraCaptureSession? = null; private var reader: ImageReader? = null; private var wanted = false

@@ -4,6 +4,8 @@
 >
 > Answers to the open questions: 1. Scans let 10 % of a lamp's colour through instead of 25 %. 2. No measured source found; the starting values stay and are marked as estimates. 3. The bands hardly matter. 4. Films without a recipe have no scan. 5. Checked, black-and-white and four-layer films work. 6. Punch mixes a normal and a hard scanner.
 >
+> Since 0.11.1 the switch is called "Finish": Paper or Scanner, and it can be saved with a film.
+>
 > The text below is the plan as it was written before.
 
 Written on 31 December 2026. **Nothing is built, and building it has not been approved yet.** Everything below comes from one rough trial outside the project, made with version 0.9.

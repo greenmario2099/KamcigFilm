@@ -61,7 +61,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalFoundationApi::class)
-@Composable fun Photos(app: KamcigApp, onOpen: (String) -> Unit, onCamera: () -> Unit, onSettings: () -> Unit, onShare: (List<String>) -> Unit, onImport: (List<android.net.Uri>) -> Unit, say: (String) -> Unit, list: LazyGridState = rememberLazyGridState()) {
+@Composable fun Photos(app: KamcigApp, onOpen: (String) -> Unit, onCamera: () -> Unit, onSettings: () -> Unit, onFilms: () -> Unit, onShare: (List<String>) -> Unit, onImport: (List<android.net.Uri>) -> Unit, say: (String) -> Unit, list: LazyGridState = rememberLazyGridState()) {
     var picked by remember { mutableStateOf(setOf<String>()) }; var sure by remember { mutableStateOf(false) }; val photos = app.library.photos; val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) onImport(it) }
     fun choose() = open.launch(arrayOf("image/x-adobe-dng", "image/dng", "image/*", "application/octet-stream"))
     fun flip(id: String) { picked = if (id in picked) picked - id else picked + id }
@@ -69,7 +69,7 @@ import kotlinx.coroutines.withContext
     Column(Modifier.fillMaxSize().background(Ink.paper).statusBarsPadding().navigationBarsPadding()) {
         if (picked.isEmpty()) Bar(Modifier.padding(start = 16.dp)) {
             Text("Photos", Type.title, Modifier.weight(1f))
-            IconKey(Icons.Filled.Add, "Import RAW photos") { choose() }; IconKey(Icons.Filled.Settings, "Settings", onClick = onSettings)
+            IconKey(Icons.Filled.Add, "Import RAW photos") { choose() }; IconKey(FilmIcon, "Films", onClick = onFilms); IconKey(Icons.Filled.Settings, "Settings", onClick = onSettings)
         } else Bar { IconKey(Icons.Filled.Close, "Cancel selection") { picked = emptySet() }; Text("${picked.size} chosen", Type.head, Modifier.weight(1f)); if (picked.size < photos.size) SideKey("All") { picked = photos.map { it.id }.toSet() } }
 
         val room = app.darkroom; val left = room.waiting

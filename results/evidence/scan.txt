@@ -72,4 +72,13 @@ Inverse 500T    scan: median 0.41 95% 0.83 worst 1.1 | hard 0.55 1.16 1.7 | stop
 
    Fuji C200 and Pro 400H gain most: 6.3 instead of 4.5 stops. The cinema films were soft already; their scan mainly changes colour.
 
+6. THE SCANNER'S SETTINGS (0.11.1, tab "Scan" of the film creator). Each checked in C against the exact model on four films: 95 % within 0.2 to 1.1 of 255 (tests/check_scan.py).
+   Lightness L of a grey wall on Fuji C200        -5  -4  -3  -2  -1   0  +1  +2  +3  +4 stops
+   as usual (density range 2.2)                    1   2   5  14  30  51  71  86  94  97
+   density range 1.4                               1   1   4  12  27  51  76  91  97  99     bright tones turn white sooner; the shadows hardly change
+   density range 3.5                               0   1   3  12  29  51  70  83  92  96
+   faded black 100 %                               8   9  11  18  31  51  71  85  93  97
+   Also: brightness, contrast (slope 1.4 to 1.7), natural or strong colours (sRGB or Display P3), three filters, and for films with a tinted print whether the scan keeps that tint. Below 1.4 the
+   density range became harsh and is not offered.
+
 SOURCES: https://github.com/shibten/SOLBE (ScannerParams.swift); the idea: https://x.com/ryo_dg/status/2138266450850910606

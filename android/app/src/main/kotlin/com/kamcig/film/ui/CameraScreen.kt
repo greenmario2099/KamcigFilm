@@ -126,7 +126,7 @@ import kotlin.math.roundToInt
 private enum class Turn { ISO, TIME, EV, FOCUS, LIGHT, FILTER, ANGLE }
 private val WHITE = listOf(0) + (2000..10000 step 100)
 
-@Composable fun CameraScreen(app: KamcigApp, activity: MainActivity, allowed: Boolean, onAllow: () -> Unit, onPhotos: () -> Unit, onOpen: (String) -> Unit, say: (String) -> Unit, onFilms: () -> Unit = {}, box: CameraBox = remember { CameraBox(app) }) {
+@Composable fun CameraScreen(app: KamcigApp, activity: MainActivity, allowed: Boolean, onAllow: () -> Unit, onPhotos: () -> Unit, onOpen: (String) -> Unit, say: (String) -> Unit, box: CameraBox = remember { CameraBox(app) }) {
     if (!allowed) { Column(Modifier.fillMaxSize().background(Ink.paper).statusBarsPadding().padding(32.dp), Arrangement.Center) {
         Text("Camera", Type.title); Text("The viewfinder shows your film live. For that the app needs to use the camera.", Type.body, Modifier.padding(top = 8.dp, bottom = 20.dp), Ink.soft); Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { MainKey("Allow camera", onClick = onAllow); SideKey("Photos", onClick = onPhotos) } }; return }
 
@@ -146,12 +146,12 @@ private val WHITE = listOf(0) + (2000..10000 step 100)
     DisposableEffect(Unit) { activity.shutter = ::fire; onDispose { activity.shutter = null } }
 
     fun measure() { guide = false; job = scope.launch { try { val p = box.measure(); touch.performHapticFeedback(HapticFeedbackType.Confirm); onOpen(p.id) } catch (e: CancellationException) { throw e } catch (e: Exception) { say(e.message ?: "The measurement did not work") } } }
-    fun load(id: String) { box.look = box.look.on(Films[id]).asScan(s.scan).copy(exposure = 0f); s.film = id }
+    fun load(id: String) { box.look = box.look.on(Films[id]).let { if (s.scan) it.asScan(true) else it }.copy(exposure = 0f); s.film = id }
     val iso = remember(lens) { listOf<Int?>(null) + (lens?.let { Scales.iso(it.iso) } ?: emptyList()) }; val time = remember(lens) { listOf<Long?>(null) + (lens?.let { Scales.time(it.time.first..box.longest) } ?: emptyList()) }; val focus = remember(lens) { listOf<Float?>(null) + (lens?.takeIf { it.nearest > 0 }?.let { Scales.focus(it.nearest) } ?: emptyList()) }
 
     val hand = c.iso != null && c.time != null; fun pick(t: Turn) { turning = if (turning == t) null else t }
     // how many settings of the panel are not as usual: shown on its key, so that nothing works unseen
-    val extra = listOf(box.look.filter != Filter.NONE, box.look.scanned, s.frames > 0, c.lightLock, c.whiteLock, c.metering != Metering.WHOLE, c.flash != Flash.OFF, timer > 0, bracket > 0, pause > 0, box.look.format != Format.FULL, box.loupe != null).count { it }
+    val extra = listOf(box.look.filter != Filter.NONE, box.look.scanned != Films[box.look.film].look.scanned, s.frames > 0, c.lightLock, c.whiteLock, c.metering != Metering.WHOLE, c.flash != Flash.OFF, timer > 0, bracket > 0, pause > 0, box.look.format != Format.FULL, box.loupe != null).count { it }
     Column(Modifier.fillMaxSize().background(Ink.black).statusBarsPadding().navigationBarsPadding()) {
         Box(Modifier.fillMaxWidth().weight(1f, fill = false).aspectRatio(3f / 4, matchHeightConstraintsFirst = false).background(Color.Black)) {
             Finder(box, s.grid, roll.takeIf { s.level }, blink, onFilm = { d -> val films = Films.choice(s.hidden, box.look.film, s.order).dropLast(1); val i = films.indexOfFirst { it.id == box.look.film }; if (films.isNotEmpty()) load(films[(i + d).coerceIn(films.indices)].id); touch.performHapticFeedback(HapticFeedbackType.SegmentTick) }, onEv = { box.set(c.copy(ev = (box.controls.ev + it).coerceIn(-4f, 4f))) })
@@ -171,7 +171,7 @@ private val WHITE = listOf(0) + (2000..10000 step 100)
                     ValueKey("Filter", if (box.look.filter == Filter.NONE) "Off" else box.look.filter.label, turning == Turn.FILTER, changed = box.look.filter != Filter.NONE, modifier = cell) { pick(Turn.FILTER); pro = false }
                     if (box.look.filter != Filter.NONE) ValueKey("Turn", "${box.look.turn.roundToInt()}°", turning == Turn.ANGLE, changed = box.look.turn != 0f, modifier = cell) { pick(Turn.ANGLE); pro = false }
                     val planned = if (r != null) box.plan().frames else 1; ValueKey("Frames", if (s.frames > 0) "${s.frames}" else "A $planned", false, changed = s.frames > 0, enabled = lens?.manual == true, modifier = cell) { s.frames = when (s.frames) { 0 -> 1; 1 -> 4; 4 -> 8; 8 -> 16; else -> 0 } }
-                    ValueKey("Scan", if (box.look.scanned) "On" else "Off", false, changed = box.look.scanned, enabled = com.kamcig.film.Cabinet.scannable(box.look.film), modifier = cell) { s.scan = !box.look.scanned; box.look = box.look.asScan(s.scan) }
+                    ValueKey("Finish", if (box.look.scanned) "Scanner" else "Paper", false, changed = box.look.scanned != Films[box.look.film].look.scanned, enabled = com.kamcig.film.Cabinet.scannable(box.look.film), modifier = cell) { s.scan = !box.look.scanned; box.look = box.look.asScan(s.scan) }
                     ValueKey("AE lock", if (c.lightLock) "On" else "Off", false, changed = c.lightLock, enabled = !hand, modifier = cell) { box.set(c.copy(lightLock = !c.lightLock)) }
                     ValueKey("WB lock", if (c.whiteLock) "On" else "Off", false, changed = c.whiteLock, modifier = cell) { box.set(c.copy(whiteLock = !c.whiteLock)) }
                     ValueKey("Metering", c.metering.label, false, changed = c.metering != Metering.WHOLE, modifier = cell) { box.set(c.copy(metering = Metering.entries[(c.metering.ordinal + 1) % 3])) }
@@ -187,7 +187,7 @@ private val WHITE = listOf(0) + (2000..10000 step 100)
         }
         Box(Modifier.fillMaxWidth().height(60.dp), Alignment.Center) {
             when (turning) {
-                null -> Names(Films.choice(s.hidden, box.look.film, s.order).dropLast(1), Films[box.look.film], { it.id }, { it.name }, "Use this film", { Text("Show or hide", Type.label, Modifier.clickable(role = Role.Button, onClick = onFilms).padding(horizontal = 12.dp, vertical = 16.dp), Ink.soft) }) { load(it.id) }
+                null -> Names(Films.choice(s.hidden, box.look.film, s.order).dropLast(1), Films[box.look.film], { it.id }, { it.name }, "Use this film") { load(it.id) }
                 Turn.FILTER -> Names(Filter.entries, box.look.filter, { it.name }, { it.label }, "Use this filter") { box.look = box.look.behind(it) }
                 Turn.ANGLE -> Ring(72, (box.look.turn / 5).roundToInt().coerceIn(0, 71), "Turn the filter", { "${it * 5}°" }, { box.look = box.look.copy(turn = it * 5f) }, home = 0, mark = { it % 9 == 0 })
                 Turn.ISO -> Ring(iso.size, iso.nearest(c.iso?.toDouble()) { it?.toDouble() }, "ISO", { iso[it]?.toString() ?: "Auto" }, { box.set(c.copy(iso = iso[it])) }, home = 0, mark = { it % 3 == 1 })
@@ -207,7 +207,7 @@ private val WHITE = listOf(0) + (2000..10000 step 100)
         }
         Spacer(Modifier.weight(.001f))
         Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            Latest(app, onPhotos)
+            Latest(app, justTaken(app.library.photos.firstOrNull()?.id, blink), onOpen, onPhotos)
             Shutter(job?.isActive == true && (count > 0 || pause > 0 || box.exposing != null || box.measuring != null), onPress = ::fire, onHold = { down -> scope.launch { while (down()) { try { if (app.library.free > 200_000_000 && box.saving < 4) box.shoot(1, 0f, false, ::caught) else delay(60) } catch (e: Exception) { if (e is CancellationException) throw e; say(e.message ?: "The burst stopped"); break } } } })
             val auto = c == Controls() && timer + bracket + pause == 0 && box.look.filter == Filter.NONE; Box(Modifier.size(56.dp).clip(CircleShape).clickable(enabled = !auto, role = Role.Button, onClickLabel = "Everything back to automatic") { box.set(Controls()); box.aim(null); box.loupe = null; timer = 0; bracket = 0; pause = 0; turning = null; box.look = box.look.behind(Filter.NONE) }, Alignment.Center) { Text(if (auto) "Auto" else "Reset", Type.label, color = if (auto) Ink.soft else Ink.text) }
         }
@@ -260,12 +260,16 @@ private fun <T> List<T>.nearest(v: Double?, number: (T) -> Double?): Int = if (v
     Text(m.hint, Type.label, Modifier.padding(top = 12.dp)); if (!m.done) Text("Press the shutter to stop", Type.small, Modifier.padding(top = 2.dp)) }
 
 /** Names of films or filters; their pictures would need a photo, these need only a tap. */
-@Composable private fun <T> Names(all: List<T>, chosen: T, key: (T) -> String, name: (T) -> String, click: String, last: (@Composable () -> Unit)? = null, onPick: (T) -> Unit) { val list = rememberLazyListState(); val at = all.indexOf(chosen); LaunchedEffect(at) { list.animateScrollToItem(max(0, at - 1), -40) }
-    LazyRow(state = list, contentPadding = PaddingValues(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) { itemsIndexed(all, key = { _, f -> key(f) }) { i, f -> Box(Modifier.defaultMinSize(minHeight = 52.dp).clickable(role = Role.Tab, onClickLabel = click) { onPick(f) }.padding(horizontal = 12.dp), Alignment.Center) { Text(name(f), Type.head, color = if (i == at) Ink.hot else Ink.soft) } }; if (last != null) item { last() } } }
+@Composable private fun <T> Names(all: List<T>, chosen: T, key: (T) -> String, name: (T) -> String, click: String, onPick: (T) -> Unit) { val list = rememberLazyListState(); val at = all.indexOf(chosen); LaunchedEffect(at) { list.animateScrollToItem(max(0, at - 1), -40) }
+    LazyRow(state = list, contentPadding = PaddingValues(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) { itemsIndexed(all, key = { _, f -> key(f) }) { i, f -> Box(Modifier.defaultMinSize(minHeight = 52.dp).clickable(role = Role.Tab, onClickLabel = click) { onPick(f) }.padding(horizontal = 12.dp), Alignment.Center) { Text(name(f), Type.head, color = if (i == at) Ink.hot else Ink.soft) } } } }
 
-@Composable private fun Latest(app: KamcigApp, onPhotos: () -> Unit) { val p = app.library.photos.firstOrNull()
+/** The photo you have just taken, for five seconds from the moment it can be opened. [shot]: when this screen last took one; 0 = not yet, so a photo that is merely the newest does not count. */
+@Composable internal fun justTaken(newest: String?, shot: Long): String? { var id by remember { mutableStateOf<String?>(null) }; val taken by rememberUpdatedState(shot); LaunchedEffect(newest) { id = newest.takeIf { taken > 0 }; if (id != null) { delay(5000); id = null } }; return id }
+
+/** The newest photo, small. Right after a shot it opens that photo, otherwise the list. */
+@Composable private fun Latest(app: KamcigApp, fresh: String?, onOpen: (String) -> Unit, onPhotos: () -> Unit) { val p = app.library.photos.firstOrNull()
     val image by produceState<ImageBitmap?>(null, p?.id, p?.version, app.fresh) { val f = p?.let(app.library::thumb); value = withContext(Dispatchers.IO) { if (f?.exists() == true) runCatching { ImageDecoder.decodeBitmap(ImageDecoder.createSource(f)).asImageBitmap() }.getOrNull() else null } }
-    Box(Modifier.size(56.dp).clip(RoundedCornerShape(6.dp)).background(Ink.raised).border(1.5.dp, Ink.line, RoundedCornerShape(6.dp)).clickable(onClickLabel = "Photos") { onPhotos() }.semantics { contentDescription = "Open photos" }) { image?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) } } }
+    Box(Modifier.size(56.dp).clip(RoundedCornerShape(6.dp)).background(Ink.raised).border(1.5.dp, if (fresh != null) Ink.hot else Ink.line, RoundedCornerShape(6.dp)).clickable(onClickLabel = "Photos") { if (fresh != null) onOpen(fresh) else onPhotos() }.semantics { contentDescription = if (fresh != null) "Open the photo you just took" else "Open photos" }) { image?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) } } }
 
 /** Press for a photo, keep pressed for a burst. While something runs, press to stop it. */
 @Composable private fun Shutter(running: Boolean, onPress: () -> Unit, onHold: (() -> Boolean) -> Unit) { var down by remember { mutableStateOf(false) }; val scope = rememberCoroutineScope(); val press by rememberUpdatedState(onPress); val hold by rememberUpdatedState(onHold)

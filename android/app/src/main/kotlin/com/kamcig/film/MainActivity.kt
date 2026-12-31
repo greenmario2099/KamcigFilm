@@ -70,14 +70,13 @@ class MainActivity : ComponentActivity() {
             val touch = LocalHapticFeedback.current; val still = remember { object : HapticFeedback { override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {} } }
             CompositionLocalProvider(LocalHapticFeedback provides if (app.settings.haptics) touch else still) { Box(Modifier.fillMaxSize().background(Ink.paper)) {
                 when {
-                    place.startsWith("edit/") -> Editor(app, place.removePrefix("edit/"), { place = "photos" }, { id, original -> share(listOf(id), original) }, { notice = it }, { place = "micro/$it" }, { place = "films/$place" }) { place = "make/${place.removePrefix("edit/")}" }
-                    place.startsWith("craft/") -> { val (film, from) = place.removePrefix("craft/").split('/', limit = 2); val id = remember(place) { app.library.photos.firstOrNull()?.id }; if (id == null) LaunchedEffect(Unit) { place = from } else FilmMaker(app, id, { place = from }, ::shareFilm, film) { notice = it } }
-                    place.startsWith("make/") -> place.removePrefix("make/").let { id -> FilmMaker(app, id, { place = "edit/$id" }, ::shareFilm) { notice = it } }
+                    place.startsWith("edit/") -> Editor(app, place.removePrefix("edit/"), { place = "photos" }, { id, original -> share(listOf(id), original) }, { notice = it }, { place = "micro/$it" }) { place = "films/$place" }
+                    place.startsWith("craft/") -> { val (film, from) = place.removePrefix("craft/").split('/', limit = 2); val id = remember(place) { app.library.photos.firstOrNull()?.id }; if (id == null) LaunchedEffect(Unit) { place = from } else FilmMaker(app, id, film, { place = from }, ::shareFilm) { notice = it } }
                     place.startsWith("micro/") -> place.removePrefix("micro/").let { id -> Microscope(app, id) { place = "edit/$id" } }
                     place.startsWith("films/") -> place.removePrefix("films/").let { from -> BackHandler { place = from }; FilmsScreen(app, ::shareFilm, ::addFilm, ::import, { if (app.library.photos.isEmpty()) notice = "Take or import a photo first. The film creator shows your changes on it" else place = "craft/$it/$place" }) { place = from } }
                     place == "settings" -> { BackHandler { place = "photos" }; SettingsScreen(app, { if (it) askPlace.launch(Manifest.permission.ACCESS_FINE_LOCATION) else app.settings.location = false }, { place = "films/settings" }) { place = "photos" } }
-                    place == "camera" -> CameraScreen(app, this@MainActivity, camera, { askCamera.launch(Manifest.permission.CAMERA) }, { grid.requestScrollToItem(0); place = "photos" }, { place = "edit/$it" }, { notice = it }, { place = "films/camera" })
-                    else -> { BackHandler(camera) { place = "camera" }; Photos(app, { place = "edit/$it" }, { if (!camera) askCamera.launch(Manifest.permission.CAMERA); place = "camera" }, { place = "settings" }, { share(it, false) }, ::import, { notice = it }, grid) }
+                    place == "camera" -> CameraScreen(app, this@MainActivity, camera, { askCamera.launch(Manifest.permission.CAMERA) }, { grid.requestScrollToItem(0); place = "photos" }, { grid.requestScrollToItem(0); place = "edit/$it" }, { notice = it })
+                    else -> { BackHandler(camera) { place = "camera" }; Photos(app, { place = "edit/$it" }, { if (!camera) askCamera.launch(Manifest.permission.CAMERA); place = "camera" }, { place = "settings" }, { place = "films/photos" }, { share(it, false) }, ::import, { notice = it }, grid) }
                 }
                 LaunchedEffect(app.trouble) { app.trouble?.let { notice = it } }
                 Notice(notice, 96.dp) { notice = null }
