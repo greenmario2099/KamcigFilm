@@ -99,4 +99,4 @@ def fit(name, root, seconds=45, bases=None):
         if name == "redscale": w = greys[4:-4:4]; g = F.see(v, greys, sp.D50 * 2. ** STOPS[4:-4:4, None])[0]; print("   greys, wanted | got\n", np.c_[STOPS[4:-4:4], w, g].round(1), flush=True)
         if best is None or d.mean() < best["miss"]: best = dict(base=list(base), v=v.tolist(), miss=float(d.mean()))
     a = json.load(open(FILE)) if os.path.exists(FILE) else {}; a[name] = best; json.dump(a, open(FILE, "w"), indent=1); return best
-if __name__ == "__main__": fit(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else "D:/KamcigFilm")
+if __name__ == "__main__": fit(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))

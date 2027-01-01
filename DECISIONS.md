@@ -276,7 +276,7 @@ Since version 0.8 every film in the list comes from a recipe: what its layers se
 | `Cabinet`: `open`, `read`, `film`, `look`, `recipe`, `number`, `draft`, `save`, `remove`, `store`, `ensure`, `tidy`, `renew`; `makeFilm` | Every saved state is a film with a number calculated from its content. Photos name exactly that state, so changing or deleting a film never changes a photo. The alternative, one entry that is overwritten, would silently change old photos | Tested; phone |
 | `Films`: `real`, `rebuilt`, `mine`, `stored`; `Look.of`, `MADE`, `read` | Photos from before 0.8 move to the films' new settings where you had not chosen others. Pictures already saved count as made with the older film, so saving again never replaces them | Tested |
 | `FilmMaker`, `Lab`: `mark`, `turn`, `set`, `undo`, `run`, `attempt`, `save`, `close`; `Knob`, `Pick`, `Chip`, `even`, `percent`, `signed`, `layerKnobs`, `layerPicks`, `printPicks`, `lamp`, `paper`, `peak`, `spectral` | Your own photo on top; since 0.10 smaller, with all settings of a part below (see `Wheel`). Every property of the engine is there; crystals change grain and speed together, as in real film. Hold the photo to see the film before | Tested; phone |
-| `films` (`KamcigApp`) | Which films are still needed: by photos, finished pictures, presets, the camera | Tested |
+| `films` (`FilmKamApp`) | Which films are still needed: by photos, finished pictures, presets, the camera | Tested |
 
 ## 8. The app (`android/`)
 
@@ -308,7 +308,7 @@ Kotlin and Jetpack Compose, Camera2, the C engine through a thin bridge. "Tested
 | `Darkroom`: `develop`, `withdraw`, `pause`, `go`, `save`, `put`, `export`, `import`, `thumb`, `album`, `fileName`, `when0`, `describe`, `shutter` | One photo at a time, because the graphics chip is the bottleneck anyway. A file shows up in the gallery only when it is complete. Originals are never touched | Phone for saving and thumbnails; tested for names and labels; `export` **phone pending** |
 | `DarkroomService`: `start`, `note`, `onStartCommand`, `onTimeout` | Android stops work in the background unless a service with a notification asks for it. Started only for more than one photo | **Phone pending** |
 | `Settings`: `kept`, `flag`, `number` | Every setting is one line and is stored the moment it changes | Tested |
-| `KamcigApp`: `onTrimMemory`, `thumbs` | Gives the engines' memory back when you leave the app | Phone |
+| `FilmKamApp`: `onTrimMemory`, `thumbs` | Gives the engines' memory back when you leave the app | Phone |
 
 ### Camera
 

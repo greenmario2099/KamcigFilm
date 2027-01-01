@@ -1,11 +1,11 @@
 plugins { id("com.android.application"); id("org.jetbrains.kotlin.plugin.compose") }
 
 android {
-    namespace = "com.kamcig.film"
+    namespace = "com.filmkam"
     compileSdk { version = release(37) { minorApiLevel = 1 } }
     ndkVersion = "28.2.13676358"
     defaultConfig {
-        applicationId = "com.kamcig.film"
+        applicationId = "com.kamcig.film"      // never change it: under another id Android installs a second, empty app and the originals stay in the old one
         minSdk = 29                       // Android 10: the first with the gallery as this app uses it
         targetSdk = 37
         versionCode = 13

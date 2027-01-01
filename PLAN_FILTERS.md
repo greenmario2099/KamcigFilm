@@ -1,4 +1,4 @@
-# Plan: the "Strange Filters" looks in Kamcig Film
+# Plan: the "Strange Filters" looks in FilmKam
 
 > **Built.** Filters, brush, clips and measuring mode have been in the app since version 0.3. Still open is the final proof with a real polariser and a CD case. In the camera, "Filter", "Turn" and "Polariser" are in the Pro panel since 0.10. The text below is the plan as it was approved.
 

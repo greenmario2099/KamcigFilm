@@ -1,5 +1,7 @@
 # Working notes (for whoever continues this)
 
+**Renamed to FilmKam** on 1 January 2027, at the user's wish. Kept on purpose: the application id `com.kamcig.film` (a new one would be a second app without the originals) and reading shared films that begin with `KAMCIG1:`. Not in an APK that was sent yet; the next one needs a higher versionCode. Its start activity has a new class name, so the icon may leave the home screen once.
+
 **State, 31 December 2026: 0.11.1** (versionCode 13), tag v0.11.1. Paper or scanner is now a property of the film (`At.SCANNER`, `Recipe.finish`), shown as "Finish"; Films menu behind the film icon in the photo list and the only way into the film creator, which always previews on the newest photo and never changes it; gallery key opens a new photo for five seconds. On the PC: 95 app tests, 37 engine checks, no lint errors. A recipe is now 268 numbers long (260 until 0.11): the last eight are the scanner's settings (`At.SCAN`, `R_SCAN`), 0 = as usual; shorter ones are still read, and films without them keep their id.
 
 **0.11** (versionCode 12), tag v0.11. New: scanning (`kind` 5 in maker.h; results/evidence/scan.txt), films changed from the Films menu, originals saved as DNG. On the PC: 88 app tests, 37 engine checks, no lint errors. Not tried on a phone yet. A scanned film has a file "own-s<id>" that the phone makes itself; the engine has room for 23 letters.
@@ -28,7 +30,7 @@
 - **Any phone:** Android 10 and up, plain ARMv8, `Report.kt`, RAW size chosen by `fitting`, lens shading not applied twice.
 - **50 MP RAW is shelved** at the user's wish and on the roadmap in PLAN.md. A control that made saved pictures smaller was written and taken out again: the user does not want it.
 
-**State of 0.6.1.** 0.6.1 (versionCode 7) is installed on the S23 Ultra as the release build and went to the user in the chat for the S22 (release/KamcigFilm-0.6.1.apk). 0.6 went out half an hour earlier; 0.6.1 only adds the smoother preview (`Newest.kt`). The final engine is proven on the S23 Ultra: 13 pictures equal to the PC's, night photos with all four lenses, "Graphics check passed". **On the S22 it has not run yet**: earlier builds of the evening did, and one of them may still be installed there, with a wrong warning about the graphics chip in Settings. Do not use 0.5: it can crash on the S22, and its night photos can come out 2.3 stops too bright on the S23 Ultra. Everything measured on both phones is in results/evidence/phones.txt.
+**State of 0.6.1.** 0.6.1 (versionCode 7) is installed on the S23 Ultra as the release build and went to the user in the chat for the S22 (release folder, 0.6.1). 0.6 went out half an hour earlier; 0.6.1 only adds the smoother preview (`Newest.kt`). The final engine is proven on the S23 Ultra: 13 pictures equal to the PC's, night photos with all four lenses, "Graphics check passed". **On the S22 it has not run yet**: earlier builds of the evening did, and one of them may still be installed there, with a wrong warning about the graphics chip in Settings. Do not use 0.5: it can crash on the S22, and its night photos can come out 2.3 stops too bright on the S23 Ultra. Everything measured on both phones is in results/evidence/phones.txt.
 
 **New in 0.6**, all found on the phones:
 - **Crash** on the S22: a picture that arrived after its camera had been closed (`Pairing.kt`).
@@ -73,7 +75,7 @@
 **Open offer to the user:** the other colour films look alike partly because of the punchy print (6.8 units apart in the natural print, 4.3 in the punchy one; Twilight is 14 away). A higher share of each film's own character was offered, no answer yet.
 
 ## Rules
-- The project is under git since 30 December 2026: private repository https://github.com/greenmario2099/KamcigFilm, branch main. Every version sent to the user gets a tag (v0.6.1 was the first). `.gitignore` keeps out personal photos (`testdata/from_*` and pictures made from them), test photos, APKs and keys; look at `git status` before every commit, above all for new pictures. The repository stays private.
+- The project is under git since 30 December 2026: on GitHub, public since 31 December 2026 and by the user's decision, branch main. Every version sent to the user gets a tag (v0.6.1 was the first). `.gitignore` keeps out personal photos (`testdata/from_*` and pictures made from them), test photos, APKs and keys; look at `git status` before every commit, above all for new pictures. The repository stays private.
 - User's rules: quality at least equal to AaronFilm, ideally clearly better; at least 50x faster; prove every function is the best choice and document it (DECISIONS.md); all AaronFilm features including Pro ones plus useful extras (FEATURES.md); auto white balance on by default; meant for any phone, built on S23 Ultra and S22 (Exynos); a second look never overwrites the picture saved before. The project stays private.
 - On the phones only our own app and temporary test files, which are removed again. Never touch the user's own photos in the app, not even to look at them.
 - Other devices may hang on the PC (a VR headset did): all scripts pick the Galaxy phone by its model. Set ANDROID_SERIAL when calling adb by hand.
@@ -101,7 +103,7 @@
 - When shaders/params.glsl changes, change `Params` in host/film.h and `params()` in film/pack.py as well. REACH and PAIRS there must match RING and PAIRS in film.h.
 - Never read back from MEM_UPLOAD or MEM_GPU memory on the processor (a hundred times slower): calculate in ordinary memory, then copy.
 - `filmcli assets photo.dng -` reads many pictures from its input (`out.jpg film key=value ...`) and loads the photo only once; use it for sheets.
-- `R` is Android's resource class in com.kamcig.film; Kotlin also rejects code after a local `fun x() = ...;` on the same line.
+- `R` is Android's resource class in com.filmkam; Kotlin also rejects code after a local `fun x() = ...;` on the same line.
 - check_phone.sh once compared pictures of the day before, because fetching new ones had failed silently. Tests delete old results first now.
 - The film files set aside are format 6 since the filters (two-colour matrices and the plastic's table at the end). RAINBOW in film.h, DELAY/STEPS in optics.py and filter.comp must match.
 - build.sh ends without copying anything if one program does not compile; look at its exit code before trusting a test (`bash build.sh > build/build.log 2>&1; echo $?`).

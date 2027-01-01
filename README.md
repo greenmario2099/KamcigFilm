@@ -1,4 +1,4 @@
-# Kamcig Film
+# FilmKam
 
 A film camera app for Android phones that give apps RAW pictures, built and measured on the Galaxy S23 Ultra and the Galaxy S22 (Exynos). It develops RAW photos the way film does, with real grain, halation and film curves, in about a quarter of a second. Every film is calculated from physical properties: 14 films, two of them slide films. You can make your own with up to six layers and share them as text or as a file. Current version: 0.11.1. Private project.
 

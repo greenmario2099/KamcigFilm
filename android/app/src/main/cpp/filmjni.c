@@ -4,7 +4,7 @@
 #include <errno.h>
 #include <unistd.h>
 #include "studio.h"
-#define FN(type, name) JNIEXPORT type JNICALL Java_com_kamcig_film_Native_##name
+#define FN(type, name) JNIEXPORT type JNICALL Java_com_filmkam_Native_##name
 static void throw_(JNIEnv *e, const char *cls, const char *msg) { jclass c = (*e)->FindClass(e, cls); if (c) (*e)->ThrowNew(e, c, msg); }
 // Engine code between TRY and DONE: a failure inside comes back here and becomes an exception; Kotlin then opens a fresh engine.
 #define TRY(otherwise) jmp_buf j_; trap = &j_; if (setjmp(j_)) { trap = 0; throw_(e, "java/lang/IllegalStateException", trouble); return otherwise; }

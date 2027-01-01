@@ -1,4 +1,4 @@
-"""Drives the app on the connected phone by the names of its buttons, and looks at what happened. Only touches Kamcig Film.
+"""Drives the app on the connected phone by the names of its buttons, and looks at what happened. Only touches FilmKam.
   phone.py tap "Save" | shot out.png | tree | log [tag] | photos | pull ID out.dng"""
 import subprocess, sys, re, time, os, json, xml.etree.ElementTree as X
 APP = "com.kamcig.film"; ENV = dict(os.environ, MSYS_NO_PATHCONV="1")
@@ -23,7 +23,7 @@ def find(name, nodes=None):
     if not hit: raise SystemExit(f"no '{name}' on the screen. There is: " + " | ".join(dict.fromkeys(n[0] for n in nodes if n[0])))
     return hit[0]
 def tap(name, hold=0):
-    if not front(): raise SystemExit("Kamcig Film is not in front")
+    if not front(): raise SystemExit("FilmKam is not in front")
     x0, y0, x1, y1 = find(name)[1]; x, y = (x0 + x1) // 2, (y0 + y1) // 2; sh(f"input swipe {x} {y} {x} {y} {hold}" if hold else f"input tap {x} {y}"); return x, y
 def shot(p): open(p, "wb").write(adb("exec-out", "screencap", "-p", raw=True)); return p
 def photos():
@@ -32,7 +32,7 @@ def photos():
     return r
 def pull(i, p): open(p, "wb").write(adb("exec-out", "run-as", APP, "cat", f"files/photos/{i}.dng", raw=True)); return os.path.getsize(p)
 def log(tag=None, n=20): return "\n".join([l for l in adb("logcat", "-d", *(["-s", tag] if tag else ["--pid=" + sh(f"pidof {APP}").strip()])).splitlines() if "beginning of" not in l][-n:])
-def start(): sh(f"am start -W -n {APP}/.MainActivity"); time.sleep(1.5)
+def start(): sh(f"am start -W -n {APP}/com.filmkam.MainActivity"); time.sleep(1.5)
 if __name__ == "__main__":
     a = sys.argv[1:]; c = a[0]
     if c == "tap": print(tap(a[1], int(a[2]) if len(a) > 2 else 0))
